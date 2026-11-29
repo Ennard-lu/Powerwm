@@ -1012,11 +1012,39 @@ auto on_input_event(void* context, event::poll_event) -> void {
                 std::println("motion dx={} dy={} cursor=({},{})", input_event->dx, input_event->dy,
                              state.cursor_x, state.cursor_y);
             }
-            state.cursor_x = std::clamp(state.cursor_x + input_event->dx, 0.0,
-                                        static_cast<pwm::f64>(state.output->mode.width_px() - 1));
-            state.cursor_y = std::clamp(state.cursor_y + input_event->dy, 0.0,
-                                        static_cast<pwm::f64>(state.output->mode.height_px() - 1));
-            state.scene->move_cursor(state.cursor_x, state.cursor_y);
+            std::optional<bool> constraint;
+            if (state.pointer_focus != 0) {
+                auto* focused =
+                    find_client(state, static_cast<pwm::u32>(state.pointer_focus >> 32U));
+                if (focused != nullptr) {
+                    constraint = focused->display.pointer_constraint(
+                        static_cast<wayland::object_id>(state.pointer_focus));
+                    static_cast<void>(focused->display.send_relative_motion(
+                        0, input_event->time_ms, input_event->dx, input_event->dy, input_event->dx,
+                        input_event->dy));
+                    static_cast<void>(focused->connection.flush());
+                }
+            }
+            if (!constraint || !*constraint) {
+                state.cursor_x =
+                    std::clamp(state.cursor_x + input_event->dx, 0.0,
+                               static_cast<pwm::f64>(state.output->mode.width_px() - 1));
+                state.cursor_y =
+                    std::clamp(state.cursor_y + input_event->dy, 0.0,
+                               static_cast<pwm::f64>(state.output->mode.height_px() - 1));
+                if (constraint && !*constraint && state.pointer_focus != 0) {
+                    if (const auto bounds = state.scene->surface_bounds(state.pointer_focus);
+                        bounds) {
+                        state.cursor_x =
+                            std::clamp(state.cursor_x, static_cast<pwm::f64>(bounds->x),
+                                       static_cast<pwm::f64>(bounds->right() - 1));
+                        state.cursor_y =
+                            std::clamp(state.cursor_y, static_cast<pwm::f64>(bounds->y),
+                                       static_cast<pwm::f64>(bounds->bottom() - 1));
+                    }
+                }
+                state.scene->move_cursor(state.cursor_x, state.cursor_y);
+            }
             update_drag_focus(state);
             motion_drag(state, input_event->time_ms);
             const auto hit = state.scene->hit_test(state.cursor_x, state.cursor_y);

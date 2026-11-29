@@ -17,11 +17,15 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fractional_scale_bindings.hpp>
+#include <idle_inhibit_bindings.hpp>
+#include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
+#include <pointer_constraints_bindings.hpp>
 #include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <print>
+#include <relative_pointer_bindings.hpp>
 #include <span>
 #include <string_view>
 #include <thread>
@@ -3171,6 +3175,138 @@ auto test_subsurface_state() -> bool {
            all.front().parent == 5 && all.front().x == -4 && all.front().y == -5;
 }
 
+auto test_desktop_protocols() -> bool {
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-desktop.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 idle_global = display.add_global("zwp_idle_inhibit_manager_v1", 1);
+    const u32 shortcuts_global = display.add_global("zwp_keyboard_shortcuts_inhibit_manager_v1", 1);
+    const u32 relative_global = display.add_global("zwp_relative_pointer_manager_v1", 1);
+    const u32 constraints_global = display.add_global("zwp_pointer_constraints_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(idle_global, "zwp_idle_inhibit_manager_v1", 1, 4);
+    bind_global(shortcuts_global, "zwp_keyboard_shortcuts_inhibit_manager_v1", 1, 5);
+    bind_global(relative_global, "zwp_relative_pointer_manager_v1", 1, 6);
+    bind_global(constraints_global, "zwp_pointer_constraints_v1", 1, 7);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 2));
+    static_cast<void>(requests.write_new_id(13));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(9) == nullptr || server.objects().find(10) == nullptr ||
+        server.objects().find(11) == nullptr || server.objects().find(12) == nullptr ||
+        server.objects().find(13) == nullptr) {
+        return false;
+    }
+    const auto constraint = display.pointer_constraint(8);
+    if (!constraint || !*constraint) {
+        return false;
+    }
+    if (auto relative = display.send_relative_motion(1, 2, 3.0, 4.0, 3.0, 4.0);
+        !relative || !server.flush()) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 active = 0;
+    pwm::u32 locked = 0;
+    pwm::u32 confined = 0;
+    pwm::u32 relative = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 10 && header->opcode == 0) {
+            ++active;
+        } else if (header->object == 12 && header->opcode == 0) {
+            ++locked;
+        } else if (header->object == 13 && header->opcode == 0) {
+            ++confined;
+        } else if (header->object == 11 && header->opcode == 0) {
+            auto event = generated::zwp_relative_pointer_v1::event_relative_motion::decode(reader);
+            if (!event) {
+                return false;
+            }
+            ++relative;
+        }
+        offset += header->size;
+    }
+    return active == 1 && locked == 1 && confined == 1 && relative == 1;
+}
+
 auto test_generated_descriptors() -> bool {
     if (generated::wl_display::name != "wl_display" || generated::wl_display::request_count != 2 ||
         generated::wl_display::event_count != 2) {
@@ -3221,6 +3357,10 @@ int main() {
     }
     if (!test_core_objects()) {
         std::println(stderr, "core object test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_desktop_protocols()) {
+        std::println(stderr, "desktop protocol test failed");
         return EXIT_FAILURE;
     }
     if (!test_subsurface_state()) {

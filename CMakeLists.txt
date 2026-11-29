@@ -252,6 +252,70 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/primary_selection_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/primary_selection_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/idle-inhibit-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/idle-inhibit-unstable-v1.xml"
+    COMMENT "Generating idle_inhibit bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/keyboard-shortcuts-inhibit-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/keyboard-shortcuts-inhibit-unstable-v1.xml"
+    COMMENT "Generating keyboard_shortcuts_inhibit bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/pointer-constraints-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/pointer-constraints-unstable-v1.xml"
+    COMMENT "Generating pointer_constraints bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/relative-pointer-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/relative-pointer-unstable-v1.xml"
+    COMMENT "Generating relative_pointer bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -276,6 +340,10 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/linux_dmabuf_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/layer_shell_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/primary_selection_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_inhibit_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_shortcuts_inhibit_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_constraints_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/relative_pointer_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

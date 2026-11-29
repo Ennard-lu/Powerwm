@@ -7,10 +7,14 @@
 #include <chrono>
 #include <cstring>
 #include <fractional_scale_bindings.hpp>
+#include <idle_inhibit_bindings.hpp>
+#include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
 #include <presentation_time_bindings.hpp>
+#include <pointer_constraints_bindings.hpp>
 #include <primary_selection_bindings.hpp>
+#include <relative_pointer_bindings.hpp>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -253,6 +257,186 @@ auto layer_shell_object::request_get_layer_surface(object_id layer_surface, obje
 
 auto layer_shell_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
+}
+
+auto idle_inhibitor_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto idle_inhibit_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto idle_inhibit_manager_object::request_create_inhibitor(object_id inhibitor, object_id surface)
+    -> result<void> {
+    if (surface == 0 || core->surface(surface) == nullptr) {
+        return std::unexpected(make_error(error_code::protocol, "idle inhibitor surface is unknown"));
+    }
+    auto* object = core->store(core->idle_inhibitors_, idle_inhibitor_object{core, inhibitor, surface});
+    return add_object<idle_inhibitor_object, generated::zwp_idle_inhibitor_v1>(
+        core->service().connection_ref().objects(), inhibitor, *object);
+}
+
+auto shortcuts_inhibitor_object::request_destroy() -> result<void> {
+    generated::zwp_keyboard_shortcuts_inhibitor_v1::event_inactive event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_keyboard_shortcuts_inhibitor_v1::event_inactive::encode(
+            writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    return core->service().destroy_object(id);
+}
+
+auto shortcuts_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto shortcuts_manager_object::request_inhibit_shortcuts(object_id inhibitor, object_id seat,
+                                                         object_id surface) -> result<void> {
+    static_cast<void>(seat);
+    if (surface == 0 || core->surface(surface) == nullptr) {
+        return std::unexpected(
+            make_error(error_code::protocol, "shortcut inhibitor surface is unknown"));
+    }
+    auto* object =
+        core->store(core->shortcuts_inhibitors_, shortcuts_inhibitor_object{core, inhibitor});
+    if (auto added = add_object<shortcuts_inhibitor_object,
+                                generated::zwp_keyboard_shortcuts_inhibitor_v1>(
+            core->service().connection_ref().objects(), inhibitor, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_keyboard_shortcuts_inhibitor_v1::event_active event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_keyboard_shortcuts_inhibitor_v1::event_active::encode(
+            writer, inhibitor, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto relative_pointer_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto relative_pointer_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto relative_pointer_manager_object::request_get_relative_pointer(object_id relative_pointer,
+                                                                  object_id pointer) -> result<void> {
+    static_cast<void>(pointer);
+    auto* object = core->store(core->relative_pointers_,
+                               relative_pointer_object{core, relative_pointer});
+    return add_object<relative_pointer_object, generated::zwp_relative_pointer_v1>(
+        core->service().connection_ref().objects(), relative_pointer, *object);
+}
+
+auto locked_pointer_object::request_destroy() -> result<void> {
+    generated::zwp_locked_pointer_v1::event_unlocked event{};
+    protocol_writer writer;
+    if (auto encoded =
+            generated::zwp_locked_pointer_v1::event_unlocked::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    return core->service().destroy_object(id);
+}
+
+auto locked_pointer_object::request_set_cursor_position_hint(f64 x, f64 y) -> result<void> {
+    static_cast<void>(x);
+    static_cast<void>(y);
+    return {};
+}
+
+auto locked_pointer_object::request_set_region(object_id region) -> result<void> {
+    static_cast<void>(region);
+    return {};
+}
+
+auto confined_pointer_object::request_destroy() -> result<void> {
+    generated::zwp_confined_pointer_v1::event_unconfined event{};
+    protocol_writer writer;
+    if (auto encoded =
+            generated::zwp_confined_pointer_v1::event_unconfined::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    return core->service().destroy_object(id);
+}
+
+auto confined_pointer_object::request_set_region(object_id region) -> result<void> {
+    static_cast<void>(region);
+    return {};
+}
+
+auto pointer_constraints_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto pointer_constraints_object::request_lock_pointer(object_id constraint, object_id surface,
+                                                      object_id pointer, object_id region,
+                                                      u32 lifetime) -> result<void> {
+    static_cast<void>(pointer);
+    static_cast<void>(region);
+    static_cast<void>(lifetime);
+    if (surface == 0 || core->surface(surface) == nullptr) {
+        return std::unexpected(
+            make_error(error_code::protocol, "locked pointer surface is unknown"));
+    }
+    auto* object =
+        core->store(core->locked_pointers_, locked_pointer_object{core, constraint, surface});
+    if (auto added = add_object<locked_pointer_object, generated::zwp_locked_pointer_v1>(
+            core->service().connection_ref().objects(), constraint, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_locked_pointer_v1::event_locked event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_locked_pointer_v1::event_locked::encode(
+            writer, constraint, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto pointer_constraints_object::request_confine_pointer(object_id constraint, object_id surface,
+                                                         object_id pointer, object_id region,
+                                                         u32 lifetime) -> result<void> {
+    static_cast<void>(pointer);
+    static_cast<void>(region);
+    static_cast<void>(lifetime);
+    if (surface == 0 || core->surface(surface) == nullptr) {
+        return std::unexpected(
+            make_error(error_code::protocol, "confined pointer surface is unknown"));
+    }
+    auto* object =
+        core->store(core->confined_pointers_, confined_pointer_object{core, constraint, surface});
+    if (auto added = add_object<confined_pointer_object, generated::zwp_confined_pointer_v1>(
+            core->service().connection_ref().objects(), constraint, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_confined_pointer_v1::event_confined event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_confined_pointer_v1::event_confined::encode(
+            writer, constraint, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
 }
 
 auto output_object::request_release() -> result<void> {
@@ -938,6 +1122,28 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<subcompositor_object, generated::wl_subcompositor>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::zwp_idle_inhibit_manager_v1::name) {
+        auto* object = store(idle_managers_, idle_inhibit_manager_object{this, id});
+        return add_object<idle_inhibit_manager_object, generated::zwp_idle_inhibit_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_keyboard_shortcuts_inhibit_manager_v1::name) {
+        auto* object = store(shortcuts_managers_, shortcuts_manager_object{this, id});
+        return add_object<shortcuts_manager_object,
+                          generated::zwp_keyboard_shortcuts_inhibit_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_relative_pointer_manager_v1::name) {
+        auto* object = store(relative_pointer_managers_, relative_pointer_manager_object{this, id});
+        return add_object<relative_pointer_manager_object,
+                          generated::zwp_relative_pointer_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_pointer_constraints_v1::name) {
+        auto* object = store(pointer_constraint_managers_, pointer_constraints_object{this, id});
+        return add_object<pointer_constraints_object, generated::zwp_pointer_constraints_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::zwp_primary_selection_device_manager_v1::name) {
         auto* object = store(primary_managers_, primary_manager_object{this, id});
         return add_object<primary_manager_object,
@@ -1181,6 +1387,15 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(primary_devices_, id));
     static_cast<void>(discard_entry(primary_sources_, id));
     static_cast<void>(discard_entry(primary_offers_, id));
+    static_cast<void>(discard_entry(idle_managers_, id));
+    static_cast<void>(discard_entry(idle_inhibitors_, id));
+    static_cast<void>(discard_entry(shortcuts_managers_, id));
+    static_cast<void>(discard_entry(shortcuts_inhibitors_, id));
+    static_cast<void>(discard_entry(relative_pointer_managers_, id));
+    static_cast<void>(discard_entry(relative_pointers_, id));
+    static_cast<void>(discard_entry(pointer_constraint_managers_, id));
+    static_cast<void>(discard_entry(locked_pointers_, id));
+    static_cast<void>(discard_entry(confined_pointers_, id));
 }
 
 auto core_protocol::set_defer_frame_callbacks(bool value) noexcept -> void {
@@ -1288,6 +1503,44 @@ auto core_protocol::cursor_hotspot(object_id surface, i32& x, i32& y) const noex
         }
     }
     return false;
+}
+
+auto core_protocol::pointer_constraint(object_id surface) const -> std::optional<bool> {
+    for (const auto& locked : locked_pointers_) {
+        if (locked->surface == surface) {
+            return true;
+        }
+    }
+    for (const auto& confined : confined_pointers_) {
+        if (confined->surface == surface) {
+            return false;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
+                                         f64 dx_unaccelerated, f64 dy_unaccelerated)
+    -> result<void> {
+    for (const auto& relative : relative_pointers_) {
+        generated::zwp_relative_pointer_v1::event_relative_motion event{};
+        std::get<0>(event.arguments) = time_hi;
+        std::get<1>(event.arguments) = time_lo;
+        std::get<2>(event.arguments) = dx;
+        std::get<3>(event.arguments) = dy;
+        std::get<4>(event.arguments) = dx_unaccelerated;
+        std::get<5>(event.arguments) = dy_unaccelerated;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_relative_pointer_v1::event_relative_motion::encode(
+                writer, relative->id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
 }
 
 auto core_protocol::notify_surface(surface_object& surface) -> result<void> {

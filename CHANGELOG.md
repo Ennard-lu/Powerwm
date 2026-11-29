@@ -146,6 +146,10 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `zwp_idle_inhibit_manager_v1`, `zwp_keyboard_shortcuts_inhibit_manager_v1`,
+  `zwp_relative_pointer_manager_v1`, and `zwp_pointer_constraints_v1` protocol objects,
+  including relative motion events, shortcut active/inactive, locked/confined events, and
+  compositor-side pointer lock/confinement.
   A built-in default arrow is always visible before/without a client cursor, and stale
   cursor surfaces are hidden from the window scene.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the

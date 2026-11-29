@@ -335,6 +335,87 @@ struct layer_shell_object {
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
 
+struct idle_inhibitor_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct idle_inhibit_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_create_inhibitor(object_id inhibitor, object_id surface)
+        -> result<void>;
+};
+
+struct shortcuts_inhibitor_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct shortcuts_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_inhibit_shortcuts(object_id inhibitor, object_id seat,
+                                                 object_id surface) -> result<void>;
+};
+
+struct relative_pointer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct relative_pointer_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_relative_pointer(object_id relative_pointer, object_id pointer)
+        -> result<void>;
+};
+
+struct locked_pointer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_cursor_position_hint(f64 x, f64 y) -> result<void>;
+    [[nodiscard]] auto request_set_region(object_id region) -> result<void>;
+};
+
+struct confined_pointer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_region(object_id region) -> result<void>;
+};
+
+struct pointer_constraints_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_lock_pointer(object_id constraint, object_id surface,
+                                           object_id pointer, object_id region, u32 lifetime)
+        -> result<void>;
+    [[nodiscard]] auto request_confine_pointer(object_id constraint, object_id surface,
+                                              object_id pointer, object_id region, u32 lifetime)
+        -> result<void>;
+};
+
 struct output_descriptor {
     i32 x = 0;
     i32 y = 0;
@@ -519,6 +600,10 @@ class core_protocol {
     [[nodiscard]] auto synced_subsurface(object_id surface) const noexcept -> bool;
     [[nodiscard]] auto notify_surface(surface_object& surface) -> result<void>;
     [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
+    [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
+    [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
+                                            f64 dx_unaccelerated, f64 dy_unaccelerated)
+        -> result<void>;
     [[nodiscard]] auto apply_synced_children(object_id parent) -> result<void>;
 
     [[nodiscard]] auto subsurface_objects() const -> std::vector<const subsurface_object*>;
@@ -624,6 +709,15 @@ class core_protocol {
     friend struct primary_offer_object;
     friend struct primary_device_object;
     friend struct primary_manager_object;
+    friend struct idle_inhibit_manager_object;
+    friend struct idle_inhibitor_object;
+    friend struct shortcuts_manager_object;
+    friend struct shortcuts_inhibitor_object;
+    friend struct relative_pointer_manager_object;
+    friend struct relative_pointer_object;
+    friend struct pointer_constraints_object;
+    friend struct locked_pointer_object;
+    friend struct confined_pointer_object;
 
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
@@ -679,6 +773,15 @@ class core_protocol {
     std::vector<std::unique_ptr<primary_device_object>> primary_devices_;
     std::vector<std::unique_ptr<primary_source_object>> primary_sources_;
     std::vector<std::unique_ptr<primary_offer_object>> primary_offers_;
+    std::vector<std::unique_ptr<idle_inhibit_manager_object>> idle_managers_;
+    std::vector<std::unique_ptr<idle_inhibitor_object>> idle_inhibitors_;
+    std::vector<std::unique_ptr<shortcuts_manager_object>> shortcuts_managers_;
+    std::vector<std::unique_ptr<shortcuts_inhibitor_object>> shortcuts_inhibitors_;
+    std::vector<std::unique_ptr<relative_pointer_manager_object>> relative_pointer_managers_;
+    std::vector<std::unique_ptr<relative_pointer_object>> relative_pointers_;
+    std::vector<std::unique_ptr<pointer_constraints_object>> pointer_constraint_managers_;
+    std::vector<std::unique_ptr<locked_pointer_object>> locked_pointers_;
+    std::vector<std::unique_ptr<confined_pointer_object>> confined_pointers_;
     std::vector<object_id> pointer_ids_;
     std::string keyboard_keymap_;
     std::vector<object_id> keyboard_ids_;

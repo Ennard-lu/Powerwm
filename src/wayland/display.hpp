@@ -257,6 +257,12 @@ class display_service {
 
     [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
 
+    [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
+
+    [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
+                                            f64 dx_unaccelerated, f64 dy_unaccelerated)
+        -> result<void>;
+
     auto set_defer_frame_callbacks(bool value) noexcept -> void;
 
     [[nodiscard]] auto flush_frame_callbacks() -> result<void>;

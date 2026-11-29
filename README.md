@@ -64,6 +64,7 @@ Working today:
   drag-and-drop enter/motion/drop events
 - `linux-dmabuf-v1` with Vulkan DMA-BUF import for surface rendering
 - `wlr-layer-shell-unstable-v1` panels, bars, and overlays
+- idle-inhibit, keyboard-shortcuts-inhibit, relative-pointer, pointer-constraints
 - external-only output selection via `POWERWM_OUTPUT_CONNECTOR`
 - libseat-backed input device opening and xkbcommon keymaps (`XKB_DEFAULT_*`)
 - per-draw texture descriptor sets (no fixed texture-slot limit)

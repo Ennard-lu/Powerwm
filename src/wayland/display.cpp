@@ -89,6 +89,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_linux_dmabuf_v1", 3);
     add_global("zwlr_layer_shell_v1", 4);
     add_global("zwp_primary_selection_device_manager_v1", 1);
+    add_global("zwp_idle_inhibit_manager_v1", 1);
+    add_global("zwp_keyboard_shortcuts_inhibit_manager_v1", 1);
+    add_global("zwp_relative_pointer_manager_v1", 1);
+    add_global("zwp_pointer_constraints_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -602,6 +606,17 @@ auto display_service::notify_cursor(object_id surface, i32 hotspot_x, i32 hotspo
 
 auto display_service::cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool {
     return core_.cursor_hotspot(surface, x, y);
+}
+
+auto display_service::pointer_constraint(object_id surface) const -> std::optional<bool> {
+    return core_.pointer_constraint(surface);
+}
+
+auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
+                                           f64 dx_unaccelerated, f64 dy_unaccelerated)
+    -> result<void> {
+    return core_.send_relative_motion(time_hi, time_lo, dx, dy, dx_unaccelerated,
+                                      dy_unaccelerated);
 }
 
 auto display_service::set_defer_frame_callbacks(bool value) noexcept -> void {
