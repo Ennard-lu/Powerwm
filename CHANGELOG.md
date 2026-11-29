@@ -138,6 +138,8 @@ pre-1.0 `0.x.y` convention.
   screen, keeping titlebars visible and aligned instead of clipping them above the output.
 - Atomic EBUSY on page flip is retried silently without advancing frames, and terminal
   shortcuts are rate-limited so a stuck modifier cannot spawn repeated windows.
+- Repeated Enter bursts keep the CSD titlebar row signature identical across ordered
+  captures, with no present errors.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the
