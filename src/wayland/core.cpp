@@ -4,12 +4,14 @@
 #include <wayland/display.hpp>
 
 #include <algorithm>
+#include <alpha_modifier_bindings.hpp>
 #include <atomic>
 #include <chrono>
 #include <commit_timing_bindings.hpp>
 #include <content_type_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
+#include <fifo_bindings.hpp>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
@@ -31,6 +33,7 @@
 #include <tearing_control_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <toplevel_drag_bindings.hpp>
+#include <toplevel_icon_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -650,6 +653,88 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto alpha_modifier_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto alpha_modifier_surface_object::request_set_multiplier(u32 value) -> result<void> {
+    multiplier = value;
+    return {};
+}
+
+auto alpha_modifier_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto alpha_modifier_object::request_get_surface(object_id surface, object_id wl_surface)
+    -> result<void> {
+    auto* object = core->store(core->alpha_modifier_surfaces_,
+                               alpha_modifier_surface_object{core, surface, wl_surface});
+    return add_object<alpha_modifier_surface_object, generated::wp_alpha_modifier_surface_v1>(
+        core->service().connection_ref().objects(), surface, *object);
+}
+
+auto fifo_object::request_set_barrier() -> result<void> {
+    barrier = true;
+    return {};
+}
+
+auto fifo_object::request_wait_barrier() -> result<void> {
+    waiting = true;
+    return {};
+}
+
+auto fifo_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto fifo_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto fifo_manager_object::request_get_fifo(object_id fifo, object_id surface) -> result<void> {
+    auto* object = core->store(core->fifos_, fifo_object{core, fifo, surface});
+    return add_object<fifo_object, generated::wp_fifo_v1>(
+        core->service().connection_ref().objects(), fifo, *object);
+}
+
+auto toplevel_icon_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_icon_object::request_set_name(std::string_view value) -> result<void> {
+    name = value;
+    return {};
+}
+
+auto toplevel_icon_object::request_add_buffer(object_id buffer, i32 scale) -> result<void> {
+    std::erase_if(
+        buffers, [scale](const std::pair<object_id, i32>& entry) { return entry.second == scale; });
+    buffers.emplace_back(buffer, scale);
+    return {};
+}
+
+auto toplevel_icon_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_icon_manager_object::request_create_icon(object_id icon) -> result<void> {
+    auto* object = core->store(core->toplevel_icons_, toplevel_icon_object{core, icon});
+    return add_object<toplevel_icon_object, generated::xdg_toplevel_icon_v1>(
+        core->service().connection_ref().objects(), icon, *object);
+}
+
+auto toplevel_icon_manager_object::request_set_icon(object_id icon, object_id toplevel)
+    -> result<void> {
+    std::erase_if(assignments, [toplevel](const std::pair<object_id, object_id>& entry) {
+        return entry.first == toplevel;
+    });
+    if (icon != 0) {
+        assignments.emplace_back(toplevel, icon);
+    }
+    return {};
 }
 
 auto content_type_object::request_destroy() -> result<void> {
@@ -2475,6 +2560,44 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_alpha_modifier_v1::name) {
+        auto* object = store(alpha_modifiers_, alpha_modifier_object{this, id});
+        return add_object<alpha_modifier_object, generated::wp_alpha_modifier_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_fifo_manager_v1::name) {
+        auto* object = store(fifo_managers_, fifo_manager_object{this, id});
+        return add_object<fifo_manager_object, generated::wp_fifo_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::xdg_toplevel_icon_manager_v1::name) {
+        auto* object = store(toplevel_icon_managers_, toplevel_icon_manager_object{this, id});
+        if (auto added =
+                add_object<toplevel_icon_manager_object, generated::xdg_toplevel_icon_manager_v1>(
+                    service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        generated::xdg_toplevel_icon_manager_v1::event_icon_size size_event{};
+        std::get<0>(size_event.arguments) = 32;
+        protocol_writer size_writer;
+        if (auto encoded = generated::xdg_toplevel_icon_manager_v1::event_icon_size::encode(
+                size_writer, id, size_event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(size_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::xdg_toplevel_icon_manager_v1::event_done done{};
+        protocol_writer done_writer;
+        if (auto encoded =
+                generated::xdg_toplevel_icon_manager_v1::event_done::encode(done_writer, id, done);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(done_writer);
+    }
     if (interface == generated::wp_content_type_manager_v1::name) {
         auto* object = store(content_type_managers_, content_type_manager_object{this, id});
         return add_object<content_type_manager_object, generated::wp_content_type_manager_v1>(
@@ -2933,6 +3056,12 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(workspace_managers_, id));
     static_cast<void>(discard_entry(workspace_groups_, id));
     static_cast<void>(discard_entry(workspaces_, id));
+    static_cast<void>(discard_entry(alpha_modifiers_, id));
+    static_cast<void>(discard_entry(alpha_modifier_surfaces_, id));
+    static_cast<void>(discard_entry(fifo_managers_, id));
+    static_cast<void>(discard_entry(fifos_, id));
+    static_cast<void>(discard_entry(toplevel_icon_managers_, id));
+    static_cast<void>(discard_entry(toplevel_icons_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3079,6 +3208,53 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::alpha_multiplier(object_id surface) const -> std::optional<u32> {
+    for (const auto& entry : alpha_modifier_surfaces_) {
+        if (entry->surface == surface) {
+            return entry->multiplier;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::fifo_barrier(object_id surface) const -> std::optional<std::pair<bool, bool>> {
+    for (const auto& entry : fifos_) {
+        if (entry->surface == surface) {
+            return std::pair{entry->barrier, entry->waiting};
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::icon_name(object_id icon) const -> std::optional<std::string> {
+    for (const auto& entry : toplevel_icons_) {
+        if (entry->id == icon) {
+            return entry->name;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::icon_buffer_scale(object_id icon) const -> std::optional<i32> {
+    for (const auto& entry : toplevel_icons_) {
+        if (entry->id == icon && !entry->buffers.empty()) {
+            return entry->buffers.front().second;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::toplevel_icon(object_id toplevel) const -> std::optional<object_id> {
+    for (const auto& manager : toplevel_icon_managers_) {
+        for (const auto& entry : manager->assignments) {
+            if (entry.first == toplevel) {
+                return entry.second;
+            }
         }
     }
     return std::nullopt;

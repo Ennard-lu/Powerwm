@@ -577,6 +577,65 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct alpha_modifier_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    u32 multiplier = 0x10000;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_multiplier(u32 value) -> result<void>;
+};
+
+struct alpha_modifier_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_surface(object_id surface, object_id wl_surface) -> result<void>;
+};
+
+struct fifo_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    bool barrier = false;
+    bool waiting = false;
+
+    [[nodiscard]] auto request_set_barrier() -> result<void>;
+    [[nodiscard]] auto request_wait_barrier() -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct fifo_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_fifo(object_id fifo, object_id surface) -> result<void>;
+};
+
+struct toplevel_icon_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    std::string name;
+    std::vector<std::pair<object_id, i32>> buffers;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_name(std::string_view value) -> result<void>;
+    [[nodiscard]] auto request_add_buffer(object_id buffer, i32 scale) -> result<void>;
+};
+
+struct toplevel_icon_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    std::vector<std::pair<object_id, object_id>> assignments;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_create_icon(object_id icon) -> result<void>;
+    [[nodiscard]] auto request_set_icon(object_id icon, object_id toplevel) -> result<void>;
+};
+
 struct content_type_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1098,6 +1157,17 @@ class core_protocol {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    [[nodiscard]] auto alpha_multiplier(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto fifo_barrier(object_id surface) const
+        -> std::optional<std::pair<bool, bool>>;
+
+    [[nodiscard]] auto icon_name(object_id icon) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto icon_buffer_scale(object_id icon) const -> std::optional<i32>;
+
+    [[nodiscard]] auto toplevel_icon(object_id toplevel) const -> std::optional<object_id>;
+
     [[nodiscard]] auto announce_foreign_toplevel(object_id toplevel, object_id surface)
         -> result<void>;
 
@@ -1179,6 +1249,9 @@ class core_protocol {
     friend struct tablet_manager_object;
     friend struct xdg_wm_dialog_object;
     friend struct content_type_manager_object;
+    friend struct alpha_modifier_object;
+    friend struct fifo_manager_object;
+    friend struct toplevel_icon_manager_object;
     friend struct toplevel_drag_manager_object;
     friend struct workspace_manager_object;
     friend struct workspace_group_object;
@@ -1312,6 +1385,12 @@ class core_protocol {
     std::vector<std::unique_ptr<workspace_manager_object>> workspace_managers_;
     std::vector<std::unique_ptr<workspace_group_object>> workspace_groups_;
     std::vector<std::unique_ptr<workspace_object>> workspaces_;
+    std::vector<std::unique_ptr<alpha_modifier_object>> alpha_modifiers_;
+    std::vector<std::unique_ptr<alpha_modifier_surface_object>> alpha_modifier_surfaces_;
+    std::vector<std::unique_ptr<fifo_manager_object>> fifo_managers_;
+    std::vector<std::unique_ptr<fifo_object>> fifos_;
+    std::vector<std::unique_ptr<toplevel_icon_manager_object>> toplevel_icon_managers_;
+    std::vector<std::unique_ptr<toplevel_icon_object>> toplevel_icons_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

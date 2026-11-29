@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `wp_alpha_modifier_v1` surface multipliers, `wp_fifo_manager_v1` barrier state,
+  and `xdg_toplevel_icon_manager_v1` icons with names, scaled buffers, and toplevel
+  assignments.
 - Added `xdg_toplevel_drag_v1` attachments, `wp_content_type_v1` per-surface content
   types, and `ext_workspace_manager_v1` workspace groups/workspaces with
   id/name/coordinates/state/capabilities events.

@@ -279,6 +279,17 @@ class display_service {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    [[nodiscard]] auto alpha_multiplier(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto fifo_barrier(object_id surface) const
+        -> std::optional<std::pair<bool, bool>>;
+
+    [[nodiscard]] auto icon_name(object_id icon) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto icon_buffer_scale(object_id icon) const -> std::optional<i32>;
+
+    [[nodiscard]] auto toplevel_icon(object_id toplevel) const -> std::optional<object_id>;
+
     auto set_dma_buf_device(std::span<const std::byte> device) -> void;
 
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,

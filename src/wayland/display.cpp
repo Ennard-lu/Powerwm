@@ -122,6 +122,9 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("wp_content_type_manager_v1", 1);
     add_global("xdg_toplevel_drag_manager_v1", 1);
     add_global("ext_workspace_manager_v1", 1);
+    add_global("wp_alpha_modifier_v1", 1);
+    add_global("wp_fifo_manager_v1", 1);
+    add_global("xdg_toplevel_icon_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -681,6 +684,27 @@ auto display_service::toplevel_drag_attachment(object_id drag, object_id surface
 
 auto display_service::workspace_active(object_id workspace) const -> std::optional<bool> {
     return core_.workspace_active(workspace);
+}
+
+auto display_service::alpha_multiplier(object_id surface) const -> std::optional<u32> {
+    return core_.alpha_multiplier(surface);
+}
+
+auto display_service::fifo_barrier(object_id surface) const
+    -> std::optional<std::pair<bool, bool>> {
+    return core_.fifo_barrier(surface);
+}
+
+auto display_service::icon_name(object_id icon) const -> std::optional<std::string> {
+    return core_.icon_name(icon);
+}
+
+auto display_service::icon_buffer_scale(object_id icon) const -> std::optional<i32> {
+    return core_.icon_buffer_scale(icon);
+}
+
+auto display_service::toplevel_icon(object_id toplevel) const -> std::optional<object_id> {
+    return core_.toplevel_icon(toplevel);
 }
 
 auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
