@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <unordered_map>
 #include <chrono>
 #include <cstring>
 #include <fractional_scale_bindings.hpp>
@@ -19,12 +18,13 @@
 #include <relative_pointer_bindings.hpp>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <viewporter_bindings.hpp>
 #include <wayland_bindings.hpp>
-#include <xdg_foreign_bindings.hpp>
 #include <xdg_activation_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
+#include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
 
 namespace pwm::wayland {
@@ -458,8 +458,8 @@ auto exported_object::request_destroy() -> result<void> {
         for (imported_object* imported : iterator->second.imported) {
             generated::zxdg_imported_v1::event_destroyed event{};
             protocol_writer writer;
-            if (auto encoded =
-                    generated::zxdg_imported_v1::event_destroyed::encode(writer, imported->id, event);
+            if (auto encoded = generated::zxdg_imported_v1::event_destroyed::encode(
+                    writer, imported->id, event);
                 encoded) {
                 static_cast<void>(imported->core->service().queue_event(writer));
             }
@@ -489,8 +489,7 @@ auto exporter_object::request_export(object_id exported, object_id surface) -> r
     if (surface == 0 || core->surface(surface) == nullptr) {
         return std::unexpected(make_error(error_code::protocol, "exported surface is unknown"));
     }
-    const std::string handle =
-        "powerwm-foreign-" + std::to_string(foreign_counter.fetch_add(1));
+    const std::string handle = "powerwm-foreign-" + std::to_string(foreign_counter.fetch_add(1));
     auto* object =
         core->store(core->exported_surfaces_, exported_object{core, exported, surface, handle});
     if (auto added = add_object<exported_object, generated::zxdg_exported_v1>(
@@ -502,8 +501,7 @@ auto exporter_object::request_export(object_id exported, object_id surface) -> r
     generated::zxdg_exported_v1::event_handle event{};
     std::get<0>(event.arguments) = handle;
     protocol_writer writer;
-    if (auto encoded =
-            generated::zxdg_exported_v1::event_handle::encode(writer, exported, event);
+    if (auto encoded = generated::zxdg_exported_v1::event_handle::encode(writer, exported, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
@@ -528,7 +526,8 @@ auto importer_object::request_import(object_id imported, std::string_view handle
     }
     generated::zxdg_imported_v1::event_destroyed event{};
     protocol_writer writer;
-    if (auto encoded = generated::zxdg_imported_v1::event_destroyed::encode(writer, imported, event);
+    if (auto encoded =
+            generated::zxdg_imported_v1::event_destroyed::encode(writer, imported, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
