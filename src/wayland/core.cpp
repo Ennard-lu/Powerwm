@@ -117,6 +117,128 @@ auto primary_manager_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
 }
 
+auto linux_dmabuf_feedback_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto core_protocol::set_dma_buf_device(std::span<const std::byte> device) -> void {
+    dma_buf_device_.fill(std::byte{0});
+    const usize count = std::min(device.size(), dma_buf_device_.size());
+    std::copy_n(device.begin(), count, dma_buf_device_.begin());
+}
+
+auto core_protocol::create_dmabuf_feedback(object_id id) -> result<void> {
+    auto* object = store(dmabuf_feedbacks_, linux_dmabuf_feedback_object{this, id});
+    if (auto added =
+            add_object<linux_dmabuf_feedback_object, generated::zwp_linux_dmabuf_feedback_v1>(
+                service_->connection_ref().objects(), id, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    constexpr u32 argb8888 = 0x34325241;
+    constexpr u32 xrgb8888 = 0x34325258;
+    std::array<std::byte, 32> table{};
+    const u32 formats[2]{argb8888, xrgb8888};
+    for (usize index = 0; index < 2; ++index) {
+        std::memcpy(table.data() + index * 16, &formats[index], sizeof(u32));
+    }
+    auto file = platform::wayland::create_anonymous_file("powerwm-dmabuf-formats", table.size());
+    if (!file) {
+        return std::unexpected(file.error());
+    }
+    auto mapping = platform::wayland::mapped_region::create(file->fd(), 0, table.size(), true);
+    if (!mapping) {
+        return std::unexpected(mapping.error());
+    }
+    std::copy(table.begin(), table.end(), mapping->writable_data().begin());
+
+    generated::zwp_linux_dmabuf_feedback_v1::event_format_table format_event{};
+    std::get<0>(format_event.arguments) = file->fd();
+    std::get<1>(format_event.arguments) = static_cast<u32>(table.size());
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_format_table::encode(
+            writer, id, format_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::zwp_linux_dmabuf_feedback_v1::event_main_device main_event{};
+    std::get<0>(main_event.arguments) =
+        std::span<const std::byte>{dma_buf_device_.data(), dma_buf_device_.size()};
+    protocol_writer main_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_main_device::encode(
+            main_writer, id, main_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(main_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    for (const auto& event_name : {0, 1}) {
+        if (event_name == 0) {
+            generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done event{};
+            protocol_writer done_writer;
+            if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done::encode(
+                    done_writer, id, event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+            if (auto queued = service_->queue_event(done_writer); !queued) {
+                return std::unexpected(queued.error());
+            }
+        } else {
+            generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device event{};
+            std::get<0>(event.arguments) =
+                std::span<const std::byte>{dma_buf_device_.data(), dma_buf_device_.size()};
+            protocol_writer device_writer;
+            if (auto encoded =
+                    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device::encode(
+                        device_writer, id, event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+            if (auto queued = service_->queue_event(device_writer); !queued) {
+                return std::unexpected(queued.error());
+            }
+        }
+    }
+    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_formats formats_event{};
+    const std::array<u16, 2> indices{0, 1};
+    std::get<0>(formats_event.arguments) = std::span<const std::byte>{
+        reinterpret_cast<const std::byte*>(indices.data()), indices.size() * sizeof(u16)};
+    protocol_writer formats_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_formats::encode(
+            formats_writer, id, formats_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(formats_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_flags flags_event{};
+    std::get<0>(flags_event.arguments) = 0;
+    protocol_writer flags_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_flags::encode(
+            flags_writer, id, flags_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(flags_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_linux_dmabuf_feedback_v1::event_done done_event{};
+    protocol_writer done_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_done::encode(done_writer, id,
+                                                                                   done_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(done_writer);
+}
+
 auto linux_buffer_params_object::request_destroy() -> result<void> {
     fd.destroy();
     return core->service().destroy_object(id);
@@ -179,17 +301,13 @@ auto linux_dmabuf_object::request_create_params(object_id params) -> result<void
 }
 
 auto linux_dmabuf_object::request_get_default_feedback(object_id feedback) -> result<void> {
-    static_cast<void>(feedback);
-    return std::unexpected(
-        make_error(error_code::unsupported, "DMA-BUF feedback is not supported"));
+    return core->create_dmabuf_feedback(feedback);
 }
 
 auto linux_dmabuf_object::request_get_surface_feedback(object_id feedback, object_id surface)
     -> result<void> {
-    static_cast<void>(feedback);
     static_cast<void>(surface);
-    return std::unexpected(
-        make_error(error_code::unsupported, "DMA-BUF feedback is not supported"));
+    return core->create_dmabuf_feedback(feedback);
 }
 
 auto layer_surface_object::request_set_size(u32 width, u32 height) -> result<void> {
@@ -1486,6 +1604,7 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(data_offers_, id));
     static_cast<void>(discard_entry(linux_dmabufs_, id));
     static_cast<void>(discard_entry(linux_buffer_params_, id));
+    static_cast<void>(discard_entry(dmabuf_feedbacks_, id));
     static_cast<void>(discard_entry(layer_shells_, id));
     static_cast<void>(discard_entry(layer_surfaces_, id));
     static_cast<void>(discard_entry(primary_managers_, id));

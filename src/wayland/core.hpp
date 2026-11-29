@@ -9,6 +9,7 @@
 #include <platform/wayland/mapped_region.hpp>
 #include <wayland/wire.hpp>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <span>
@@ -254,6 +255,13 @@ struct primary_manager_object {
 
     [[nodiscard]] auto request_create_source(object_id source) -> result<void>;
     [[nodiscard]] auto request_get_device(object_id device, object_id seat) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct linux_dmabuf_feedback_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
 
@@ -620,6 +628,8 @@ class core_protocol {
                                             u64 modifier, bool server_created) -> result<void>;
     [[nodiscard]] auto allocate_server_object_id() noexcept -> object_id;
     [[nodiscard]] auto create_linux_buffer_params(object_id id) -> result<void>;
+    auto set_dma_buf_device(std::span<const std::byte> device) -> void;
+    [[nodiscard]] auto create_dmabuf_feedback(object_id id) -> result<void>;
     [[nodiscard]] auto create_layer_shell(object_id id, u32 version) -> result<void>;
     [[nodiscard]] auto create_layer_surface(object_id id, object_id surface, object_id output,
                                             u32 layer, std::string_view space) -> result<void>;
@@ -805,6 +815,8 @@ class core_protocol {
     std::vector<std::unique_ptr<data_offer_object>> data_offers_;
     std::vector<std::unique_ptr<linux_dmabuf_object>> linux_dmabufs_;
     std::vector<std::unique_ptr<linux_buffer_params_object>> linux_buffer_params_;
+    std::vector<std::unique_ptr<linux_dmabuf_feedback_object>> dmabuf_feedbacks_;
+    std::array<std::byte, 8> dma_buf_device_{};
     std::vector<std::unique_ptr<layer_shell_object>> layer_shells_;
     std::vector<std::unique_ptr<layer_surface_object>> layer_surfaces_;
     std::vector<std::unique_ptr<primary_manager_object>> primary_managers_;

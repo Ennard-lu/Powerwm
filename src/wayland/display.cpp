@@ -610,6 +610,10 @@ auto display_service::cursor_hotspot(object_id surface, i32& x, i32& y) const no
     return core_.cursor_hotspot(surface, x, y);
 }
 
+auto display_service::set_dma_buf_device(std::span<const std::byte> device) -> void {
+    core_.set_dma_buf_device(device);
+}
+
 auto display_service::pointer_constraint(object_id surface) const -> std::optional<bool> {
     return core_.pointer_constraint(surface);
 }

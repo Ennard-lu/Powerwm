@@ -31,6 +31,7 @@
 #include <csignal>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <linux/dma-buf.h>
@@ -41,6 +42,7 @@
 #include <string_view>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -162,6 +164,7 @@ struct compositor_state {
     std::string screenshot_path;
     bool screenshot_sequence = false;
     pwm::u32 screenshot_counter = 0;
+    std::array<std::byte, 8> dma_buf_device{};
     std::string flip_capture_dir;
     pwm::u32 flip_capture_counter = 0;
     pwm::u32 flip_capture_limit = 0;
@@ -755,6 +758,7 @@ auto accept_client(compositor_state& state) -> void {
         return;
     }
     session->display.set_keyboard_keymap(state.keyboard_keymap);
+    session->display.set_dma_buf_device(state.dma_buf_device);
     session->display.configure_outputs(state.output_descriptors);
     session->display.advertise_core(state.output->mode.width_px(), state.output->mode.height_px(),
                                     state.output->mode.refresh_hz());
@@ -1588,6 +1592,7 @@ auto on_timer(void* context, event::poll_event) -> void {
                             continue;
                         }
                         session->display.set_keyboard_keymap(state.keyboard_keymap);
+                        session->display.set_dma_buf_device(state.dma_buf_device);
                         session->display.configure_outputs(state.output_descriptors);
                         while (session->output_global_names.size() < descriptors.size()) {
                             const pwm::u32 name = session->display.add_global("wl_output", 4);
@@ -1942,6 +1947,11 @@ int main(int argc, char** argv) {
     state.session_enabled = session == nullptr || session->is_enabled();
     state.frame_count = *frame_count;
     state.socket_path = socket_path;
+    struct stat device_stat{};
+    if (::fstat(device.fd(), &device_stat) == 0) {
+        std::memcpy(state.dma_buf_device.data(), &device_stat.st_rdev,
+                    std::min(sizeof(device_stat.st_rdev), state.dma_buf_device.size()));
+    }
     state.connector_filter = connector_filter;
     state.keyboard_keymap = std::move(built_keymap_text);
     state.xkb_context_ = built_context;

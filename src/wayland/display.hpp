@@ -259,6 +259,8 @@ class display_service {
 
     [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
 
+    auto set_dma_buf_device(std::span<const std::byte> device) -> void;
+
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
                                             f64 dx_unaccelerated, f64 dy_unaccelerated)
         -> result<void>;

@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Implemented `zwp_linux_dmabuf_feedback_v1` objects with format tables, main/target
+  device, tranche formats, and done events (v4 advertisement remains disabled pending fd
+  delivery verification).
 - Added `zxdg_exporter_v1` / `zxdg_importer_v1` with cross-client handle lookup,
   exported handle events, parent assignment, and destroyed notification when the source
   exported surface is destroyed.
