@@ -305,6 +305,14 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
                          bounds->y, bounds->width, bounds->height);
         }
     }
+    if (session.display.toplevel_minimized(commit.surface)) {
+        session.compositor->scene->hide_surface(key);
+    } else if (const auto toplevel = session.display.toplevel_bounds(
+                   commit.surface, session.compositor->output->mode.width_px(),
+                   session.compositor->output->mode.height_px());
+               toplevel) {
+        static_cast<void>(session.compositor->scene->set_surface_bounds(key, *toplevel));
+    }
     if (!layer || layer->keyboard_interactive) {
         static_cast<void>(session.display.send_keyboard_enter(commit.surface));
     }

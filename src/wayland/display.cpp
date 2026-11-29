@@ -676,6 +676,15 @@ auto display_service::notify_subsurface_position(object_id surface, object_id pa
     }
 }
 
+auto display_service::toplevel_bounds(object_id surface, u32 output_width, u32 output_height) const
+    -> std::optional<base::recti> {
+    return xdg_.toplevel_bounds(surface, output_width, output_height);
+}
+
+auto display_service::toplevel_minimized(object_id surface) const noexcept -> bool {
+    return xdg_.toplevel_minimized(surface);
+}
+
 auto display_service::surface_popup_geometry(object_id surface) const
     -> std::optional<popup_geometry> {
     return xdg_.surface_popup_geometry(surface);

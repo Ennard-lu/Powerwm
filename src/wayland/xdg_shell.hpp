@@ -50,6 +50,9 @@ struct xdg_toplevel_object {
     object_id parent = 0;
     std::string title;
     std::string app_id;
+    bool maximized = false;
+    bool fullscreen = false;
+    bool minimized = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_parent(object_id parent) -> result<void>;
@@ -132,11 +135,19 @@ class xdg_shell_protocol {
                                     xdg_surface_object& surface) -> result<void>;
 
     [[nodiscard]] auto send_toplevel_configure(object_id id, i32 width, i32 height) -> result<void>;
+
+    [[nodiscard]] auto send_toplevel_state(xdg_toplevel_object& toplevel,
+                                           std::span<const u32> states) -> result<void>;
     [[nodiscard]] auto send_surface_configure(object_id id, u32 serial) -> result<void>;
     [[nodiscard]] auto send_popup_configure(object_id id, i32 x, i32 y, i32 width, i32 height)
         -> result<void>;
     [[nodiscard]] auto send_popup_done(object_id id) -> result<void>;
     [[nodiscard]] auto send_repositioned(object_id id, u32 token) -> result<void>;
+
+    [[nodiscard]] auto toplevel_bounds(object_id surface, u32 output_width, u32 output_height) const
+        -> std::optional<base::recti>;
+
+    [[nodiscard]] auto toplevel_minimized(object_id surface) const noexcept -> bool;
 
     [[nodiscard]] auto service() noexcept -> display_service&;
 

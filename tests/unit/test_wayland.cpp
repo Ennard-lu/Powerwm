@@ -2955,9 +2955,31 @@ auto test_popup_positioning() -> bool {
         return false;
     }
     const auto placement = display.surface_popup_geometry(9);
-    return placement && placement->parent_surface == 5 && placement->bounds.x == 45 &&
-           placement->bounds.y == 26 && placement->bounds.width == 100 &&
-           placement->bounds.height == 50;
+    if (!placement || placement->parent_surface != 5 || placement->bounds.x != 45 ||
+        placement->bounds.y != 26 || placement->bounds.width != 100 ||
+        placement->bounds.height != 50) {
+        return false;
+    }
+    wayland::protocol_writer state_requests;
+    static_cast<void>(state_requests.begin_message(7, 9));
+    static_cast<void>(state_requests.end_message());
+    auto state_sent = client.send(state_requests.bytes(), state_requests.fds());
+    if (!state_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    const auto maximized = display.toplevel_bounds(5, 1280, 720);
+    if (!maximized || maximized->x != 0 || maximized->y != 0 || maximized->width != 1280 ||
+        maximized->height != 720) {
+        return false;
+    }
+    wayland::protocol_writer minimize;
+    static_cast<void>(minimize.begin_message(7, 13));
+    static_cast<void>(minimize.end_message());
+    auto minimize_sent = client.send(minimize.bytes(), minimize.fds());
+    if (!minimize_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    return display.toplevel_minimized(5);
 }
 
 auto test_output_descriptors() -> bool {

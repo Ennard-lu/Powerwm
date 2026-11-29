@@ -3,8 +3,10 @@
 #include <wayland/display.hpp>
 #include <wayland/xdg_shell.hpp>
 
+#include <array>
 #include <tuple>
 #include <utility>
+#include <vector>
 #include <xdg_shell_bindings.hpp>
 
 namespace pwm::wayland {
@@ -193,24 +195,33 @@ auto xdg_toplevel_object::request_set_min_size(i32 width, i32 height) -> result<
 }
 
 auto xdg_toplevel_object::request_set_maximized() -> result<void> {
-    return {};
+    maximized = true;
+    fullscreen = false;
+    minimized = false;
+    return shell->send_toplevel_state(*this, std::array<u32, 1>{2});
 }
 
 auto xdg_toplevel_object::request_unset_maximized() -> result<void> {
-    return {};
+    maximized = false;
+    return shell->send_toplevel_state(*this, std::span<const u32>{});
 }
 
 auto xdg_toplevel_object::request_set_fullscreen(object_id output) -> result<void> {
     static_cast<void>(output);
-    return {};
+    fullscreen = true;
+    maximized = false;
+    minimized = false;
+    return shell->send_toplevel_state(*this, std::array<u32, 1>{1});
 }
 
 auto xdg_toplevel_object::request_unset_fullscreen() -> result<void> {
-    return {};
+    fullscreen = false;
+    return shell->send_toplevel_state(*this, std::span<const u32>{});
 }
 
 auto xdg_toplevel_object::request_set_minimized() -> result<void> {
-    return {};
+    minimized = true;
+    return shell->send_toplevel_state(*this, std::array<u32, 1>{3});
 }
 
 auto xdg_popup_object::request_destroy() -> result<void> {
@@ -376,6 +387,65 @@ auto xdg_shell_protocol::create_popup(object_id id, object_id parent, object_id 
         return std::unexpected(configured.error());
     }
     return send_surface_configure(surface.id, surface.configure_serial);
+}
+
+auto xdg_shell_protocol::send_toplevel_state(xdg_toplevel_object& toplevel,
+                                             std::span<const u32> states) -> result<void> {
+    std::vector<u32> values(states.begin(), states.end());
+    generated::xdg_toplevel::event_configure event{};
+    std::get<0>(event.arguments) = 0;
+    std::get<1>(event.arguments) = 0;
+    std::get<2>(event.arguments) = std::span<const std::byte>{
+        reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(u32)};
+    protocol_writer writer;
+    if (auto encoded = generated::xdg_toplevel::event_configure::encode(writer, toplevel.id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    for (auto& surface : surfaces_) {
+        if (surface->role == toplevel.id) {
+            surface->configure_serial = service_->next_serial();
+            return send_surface_configure(surface->id, surface->configure_serial);
+        }
+    }
+    return {};
+}
+
+auto xdg_shell_protocol::toplevel_bounds(object_id surface, u32 output_width,
+                                         u32 output_height) const -> std::optional<base::recti> {
+    for (const auto& xdg_surface : surfaces_) {
+        if (xdg_surface->surface != surface || xdg_surface->role == 0) {
+            continue;
+        }
+        for (const auto& toplevel : toplevels_) {
+            if (toplevel->id != xdg_surface->role) {
+                continue;
+            }
+            if (toplevel->fullscreen || toplevel->maximized) {
+                return base::recti{0, 0, static_cast<i32>(output_width),
+                                   static_cast<i32>(output_height)};
+            }
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+auto xdg_shell_protocol::toplevel_minimized(object_id surface) const noexcept -> bool {
+    for (const auto& xdg_surface : surfaces_) {
+        if (xdg_surface->surface != surface || xdg_surface->role == 0) {
+            continue;
+        }
+        for (const auto& toplevel : toplevels_) {
+            if (toplevel->id == xdg_surface->role) {
+                return toplevel->minimized;
+            }
+        }
+    }
+    return false;
 }
 
 auto xdg_shell_protocol::send_toplevel_configure(object_id id, i32 width, i32 height)

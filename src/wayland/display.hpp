@@ -299,6 +299,11 @@ class display_service {
     [[nodiscard]] auto surface_popup_geometry(object_id surface) const
         -> std::optional<popup_geometry>;
 
+    [[nodiscard]] auto toplevel_bounds(object_id surface, u32 output_width, u32 output_height) const
+        -> std::optional<base::recti>;
+
+    [[nodiscard]] auto toplevel_minimized(object_id surface) const noexcept -> bool;
+
     auto dismiss_grabbed_popups(object_id hit_surface) -> void;
 
     [[nodiscard]] auto layer_geometry(object_id surface, u32 output_width, u32 output_height,
