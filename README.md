@@ -65,6 +65,7 @@ Working today:
 - `linux-dmabuf-v1` with Vulkan DMA-BUF import for surface rendering
 - `wlr-layer-shell-unstable-v1` panels, bars, and overlays
 - external-only output selection via `POWERWM_OUTPUT_CONNECTOR`
+- libseat-backed input device opening for logind sessions
 - debug terminal launching: Super+Enter or F11 spawns `alacritty -e zsh`; Super+M or F12
   exits; omitting the frame count runs until exit; `POWERWM_TERMINAL`,
   `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal;

@@ -12,12 +12,22 @@
 namespace {
 
 auto open_restricted(const char* path, int flags, void* user_data) -> int {
-    static_cast<void>(user_data);
+    auto* access = static_cast<pwm::platform::input::device_access*>(user_data);
+    if (access != nullptr && access->open != nullptr) {
+        const pwm::handle_t fd = access->open(access->context, path);
+        if (fd >= 0) {
+            return fd;
+        }
+    }
     return ::open(path, flags | O_CLOEXEC);
 }
 
 auto close_restricted(int fd, void* user_data) -> void {
-    static_cast<void>(user_data);
+    auto* access = static_cast<pwm::platform::input::device_access*>(user_data);
+    if (access != nullptr && access->close != nullptr) {
+        access->close(access->context, fd);
+        return;
+    }
     ::close(fd);
 }
 
@@ -119,13 +129,19 @@ auto read_event(libinput_event* event) -> pwm::platform::input::input_event {
 namespace pwm::platform::input {
 
 auto context::create(std::string_view seat_name) noexcept -> result<context> {
+    return create(seat_name, {});
+}
+
+auto context::create(std::string_view seat_name, device_access access) noexcept -> result<context> {
     udev* udev = udev_new();
     if (udev == nullptr) {
         return std::unexpected(make_error(error_code::resource_exhausted, "udev_new failed"));
     }
 
-    libinput* input = libinput_udev_create_context(&interface, nullptr, udev);
+    auto* stored_access = new device_access{access};
+    libinput* input = libinput_udev_create_context(&interface, stored_access, udev);
     if (input == nullptr) {
+        delete stored_access;
         udev_unref(udev);
         return std::unexpected(make_error(error_code::io, "libinput_udev_create_context failed"));
     }
@@ -133,11 +149,12 @@ auto context::create(std::string_view seat_name) noexcept -> result<context> {
     const std::string seat{seat_name};
     if (libinput_udev_assign_seat(input, seat.c_str()) != 0) {
         libinput_unref(input);
+        delete stored_access;
         udev_unref(udev);
         return std::unexpected(make_error(error_code::io, "libinput_udev_assign_seat failed"));
     }
 
-    return context{input, udev, libinput_get_fd(input)};
+    return context{input, udev, libinput_get_fd(input), stored_access};
 }
 
 auto context::valid() const noexcept -> bool {

@@ -119,6 +119,8 @@ pre-1.0 `0.x.y` convention.
   key codes, and SIGUSR1/SIGUSR2 provide input-independent exit/terminal control.
 - `POWERWM_TIMEOUT_SECONDS` auto-exits after a fixed duration to prevent lockups during
   testing.
+- Input devices are opened through the libseat session (logind TakeDevice), so libinput can
+  read keyboards even when `/dev/input` nodes have no user ACL.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

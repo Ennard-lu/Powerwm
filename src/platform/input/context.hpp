@@ -36,11 +36,20 @@ struct input_event {
     f64 y = 0.0;
 };
 
+struct device_access {
+    auto (*open)(void* context, const char* path) -> handle_t = nullptr;
+    auto (*close)(void* context, handle_t fd) -> void = nullptr;
+    void* context = nullptr;
+};
+
 class context {
   public:
     context() noexcept = default;
 
     [[nodiscard]] static auto create(std::string_view seat_name) noexcept -> result<context>;
+
+    [[nodiscard]] static auto create(std::string_view seat_name, device_access access) noexcept
+        -> result<context>;
 
     [[nodiscard]] auto valid() const noexcept -> bool;
 
@@ -53,13 +62,14 @@ class context {
     auto destroy() const noexcept -> void;
 
   private:
-    context(void* handle, void* udev, handle_t fd) noexcept
-        : handle_(handle), udev_(udev), fd_(fd) {
+    context(void* handle, void* udev, handle_t fd, void* access) noexcept
+        : handle_(handle), udev_(udev), fd_(fd), access_(access) {
     }
 
     mutable void* handle_ = nullptr;
     mutable void* udev_ = nullptr;
     mutable handle_t fd_ = -1;
+    void* access_ = nullptr;
 };
 
 }

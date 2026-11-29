@@ -700,6 +700,36 @@ auto find_client(compositor_state& state, pwm::u32 index) -> client_session* {
     return nullptr;
 }
 
+struct input_device_access {
+    seat::session* session = nullptr;
+    std::vector<seat::seat_device> devices;
+};
+
+auto open_input_device(void* context, const char* path) -> pwm::handle_t {
+    auto& access = *static_cast<input_device_access*>(context);
+    if (access.session == nullptr) {
+        return -1;
+    }
+    auto device = access.session->open_device(path);
+    if (!device) {
+        return -1;
+    }
+    const pwm::handle_t fd = device->fd();
+    access.devices.push_back(std::move(*device));
+    return fd;
+}
+
+auto close_input_device(void* context, pwm::handle_t fd) -> void {
+    auto& access = *static_cast<input_device_access*>(context);
+    auto iterator =
+        std::find_if(access.devices.begin(), access.devices.end(),
+                     [fd](const seat::seat_device& device) { return device.fd() == fd; });
+    if (iterator != access.devices.end()) {
+        iterator->destroy();
+        access.devices.erase(iterator);
+    }
+}
+
 auto launch_terminal(const compositor_state& state) -> void {
     const char* configured = std::getenv("POWERWM_TERMINAL");
     const std::string terminal = configured != nullptr ? configured : "alacritty";
@@ -1505,7 +1535,12 @@ int main(int argc, char** argv) {
     vulkan_runtime graphics{};
     create_vulkan_runtime(graphics, output.mode.width_px(), output.mode.height_px());
 
-    auto input_result = input::context::create("seat0");
+    input_device_access device_access{.session = session};
+    auto input_result = session != nullptr
+                            ? input::context::create("seat0", {.open = open_input_device,
+                                                               .close = close_input_device,
+                                                               .context = &device_access})
+                            : input::context::create("seat0");
     pwm::raii<input::context> input_context;
     if (input_result) {
         input_context = pwm::raii{std::move(*input_result)};
