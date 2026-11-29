@@ -700,6 +700,102 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/color-representation-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/color-representation-v1.xml"
+    COMMENT "Generating color_representation bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-tag-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-tag-v1.xml"
+    COMMENT "Generating toplevel_tag bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xwayland-shell-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xwayland-shell-v1.xml"
+    COMMENT "Generating xwayland_shell bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/input-timestamps-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/input-timestamps-unstable-v1.xml"
+    COMMENT "Generating input_timestamps bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/security-context-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/security-context-v1.xml"
+    COMMENT "Generating security_context bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/drm-lease-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/drm-lease-v1.xml"
+    COMMENT "Generating drm_lease bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -752,6 +848,12 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_representation_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_tag_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

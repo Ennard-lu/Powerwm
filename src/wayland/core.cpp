@@ -8,6 +8,7 @@
 #include <atomic>
 #include <background_effect_bindings.hpp>
 #include <chrono>
+#include <color_representation_bindings.hpp>
 #include <commit_timing_bindings.hpp>
 #include <content_type_bindings.hpp>
 #include <cstring>
@@ -18,6 +19,7 @@
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
 #include <input_method_bindings.hpp>
+#include <input_timestamps_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
@@ -37,6 +39,7 @@
 #include <text_input_bindings.hpp>
 #include <toplevel_drag_bindings.hpp>
 #include <toplevel_icon_bindings.hpp>
+#include <toplevel_tag_bindings.hpp>
 #include <transient_seat_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
@@ -49,6 +52,7 @@
 #include <xdg_dialog_bindings.hpp>
 #include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
+#include <xwayland_shell_bindings.hpp>
 
 namespace pwm::wayland {
 
@@ -657,6 +661,116 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto color_representation_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_representation_surface_object::request_set_alpha_mode(u32 mode) -> result<void> {
+    alpha_mode = mode;
+    return {};
+}
+
+auto color_representation_surface_object::request_set_coefficients_and_range(u32 value, u32 mode)
+    -> result<void> {
+    coefficients = value;
+    range = mode;
+    return {};
+}
+
+auto color_representation_surface_object::request_set_chroma_location(u32 location)
+    -> result<void> {
+    chroma_location = location;
+    return {};
+}
+
+auto color_representation_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_representation_manager_object::request_get_surface(object_id surface,
+                                                              object_id wl_surface)
+    -> result<void> {
+    auto* object = core->store(core->color_representation_surfaces_,
+                               color_representation_surface_object{core, surface, wl_surface});
+    return add_object<color_representation_surface_object,
+                      generated::wp_color_representation_surface_v1>(
+        core->service().connection_ref().objects(), surface, *object);
+}
+
+auto toplevel_tag_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_tag_manager_object::request_set_toplevel_tag(object_id toplevel, std::string_view tag)
+    -> result<void> {
+    std::erase_if(tags, [toplevel](const std::pair<object_id, std::string>& entry) {
+        return entry.first == toplevel;
+    });
+    tags.emplace_back(toplevel, std::string{tag});
+    return {};
+}
+
+auto toplevel_tag_manager_object::request_set_toplevel_description(object_id toplevel,
+                                                                   std::string_view description)
+    -> result<void> {
+    std::erase_if(descriptions, [toplevel](const std::pair<object_id, std::string>& entry) {
+        return entry.first == toplevel;
+    });
+    descriptions.emplace_back(toplevel, std::string{description});
+    return {};
+}
+
+auto xwayland_surface_object::request_set_serial(u32 serial_lo, u32 serial_hi) -> result<void> {
+    this->serial_lo = serial_lo;
+    this->serial_hi = serial_hi;
+    return {};
+}
+
+auto xwayland_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto xwayland_shell_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto xwayland_shell_object::request_get_xwayland_surface(object_id xwayland_surface,
+                                                         object_id surface) -> result<void> {
+    auto* object = core->store(core->xwayland_surfaces_,
+                               xwayland_surface_object{core, xwayland_surface, surface});
+    return add_object<xwayland_surface_object, generated::xwayland_surface_v1>(
+        core->service().connection_ref().objects(), xwayland_surface, *object);
+}
+
+auto input_timestamps_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto input_timestamps_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto input_timestamps_manager_object::request_get_keyboard_timestamps(object_id timestamps,
+                                                                      object_id keyboard)
+    -> result<void> {
+    static_cast<void>(keyboard);
+    auto* object = core->store(core->input_timestamps_, input_timestamps_object{core, timestamps});
+    return add_object<input_timestamps_object, generated::zwp_input_timestamps_v1>(
+        core->service().connection_ref().objects(), timestamps, *object);
+}
+
+auto input_timestamps_manager_object::request_get_pointer_timestamps(object_id timestamps,
+                                                                     object_id pointer)
+    -> result<void> {
+    return request_get_keyboard_timestamps(timestamps, pointer);
+}
+
+auto input_timestamps_manager_object::request_get_touch_timestamps(object_id timestamps,
+                                                                   object_id touch)
+    -> result<void> {
+    return request_get_keyboard_timestamps(timestamps, touch);
 }
 
 auto background_effect_surface_object::request_destroy() -> result<void> {
@@ -2646,6 +2760,65 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_color_representation_manager_v1::name) {
+        auto* object =
+            store(color_representation_managers_, color_representation_manager_object{this, id});
+        if (auto added = add_object<color_representation_manager_object,
+                                    generated::wp_color_representation_manager_v1>(
+                service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        generated::wp_color_representation_manager_v1::event_supported_alpha_mode alpha{};
+        std::get<0>(alpha.arguments) = 0U;
+        protocol_writer alpha_writer;
+        if (auto encoded =
+                generated::wp_color_representation_manager_v1::event_supported_alpha_mode::encode(
+                    alpha_writer, id, alpha);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(alpha_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_representation_manager_v1::event_supported_coefficients_and_ranges
+            ranges{};
+        std::get<0>(ranges.arguments) = 1U;
+        std::get<1>(ranges.arguments) = 1U;
+        protocol_writer ranges_writer;
+        if (auto encoded = generated::wp_color_representation_manager_v1::
+                event_supported_coefficients_and_ranges::encode(ranges_writer, id, ranges);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(ranges_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_representation_manager_v1::event_done done{};
+        protocol_writer done_writer;
+        if (auto encoded = generated::wp_color_representation_manager_v1::event_done::encode(
+                done_writer, id, done);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(done_writer);
+    }
+    if (interface == generated::xdg_toplevel_tag_manager_v1::name) {
+        auto* object = store(toplevel_tag_managers_, toplevel_tag_manager_object{this, id});
+        return add_object<toplevel_tag_manager_object, generated::xdg_toplevel_tag_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::xwayland_shell_v1::name) {
+        auto* object = store(xwayland_shells_, xwayland_shell_object{this, id});
+        return add_object<xwayland_shell_object, generated::xwayland_shell_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_input_timestamps_manager_v1::name) {
+        auto* object = store(input_timestamps_managers_, input_timestamps_manager_object{this, id});
+        return add_object<input_timestamps_manager_object,
+                          generated::zwp_input_timestamps_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::ext_background_effect_manager_v1::name) {
         auto* object =
             store(background_effect_managers_, background_effect_manager_object{this, id});
@@ -3188,6 +3361,13 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(system_bells_, id));
     static_cast<void>(discard_entry(transient_seat_managers_, id));
     static_cast<void>(discard_entry(transient_seats_, id));
+    static_cast<void>(discard_entry(color_representation_managers_, id));
+    static_cast<void>(discard_entry(color_representation_surfaces_, id));
+    static_cast<void>(discard_entry(toplevel_tag_managers_, id));
+    static_cast<void>(discard_entry(xwayland_shells_, id));
+    static_cast<void>(discard_entry(xwayland_surfaces_, id));
+    static_cast<void>(discard_entry(input_timestamps_managers_, id));
+    static_cast<void>(discard_entry(input_timestamps_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3337,6 +3517,76 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
         }
     }
     return std::nullopt;
+}
+
+auto core_protocol::alpha_mode(object_id surface) const -> std::optional<u32> {
+    for (const auto& entry : color_representation_surfaces_) {
+        if (entry->surface == surface) {
+            return entry->alpha_mode;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::coefficients_and_range(object_id surface) const
+    -> std::optional<std::pair<u32, u32>> {
+    for (const auto& entry : color_representation_surfaces_) {
+        if (entry->surface == surface) {
+            return std::pair{entry->coefficients, entry->range};
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::toplevel_tag(object_id toplevel) const -> std::optional<std::string> {
+    for (const auto& manager : toplevel_tag_managers_) {
+        for (const auto& entry : manager->tags) {
+            if (entry.first == toplevel) {
+                return entry.second;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::toplevel_description(object_id toplevel) const -> std::optional<std::string> {
+    for (const auto& manager : toplevel_tag_managers_) {
+        for (const auto& entry : manager->descriptions) {
+            if (entry.first == toplevel) {
+                return entry.second;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::xwayland_serial(object_id surface) const -> std::optional<std::pair<u32, u32>> {
+    for (const auto& entry : xwayland_surfaces_) {
+        if (entry->surface == surface) {
+            return std::pair{entry->serial_lo, entry->serial_hi};
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
+    -> result<void> {
+    for (const auto& entry : input_timestamps_) {
+        generated::zwp_input_timestamps_v1::event_timestamp event{};
+        std::get<0>(event.arguments) = seconds_hi;
+        std::get<1>(event.arguments) = seconds_lo;
+        std::get<2>(event.arguments) = nanoseconds;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_input_timestamps_v1::event_timestamp::encode(
+                writer, entry->id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
 }
 
 auto core_protocol::set_pointer_warp_callback(pointer_warp_callback callback,

@@ -287,6 +287,21 @@ class display_service {
 
     [[nodiscard]] auto blur_region(object_id surface) const -> std::optional<object_id>;
 
+    [[nodiscard]] auto alpha_mode(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto coefficients_and_range(object_id surface) const
+        -> std::optional<std::pair<u32, u32>>;
+
+    [[nodiscard]] auto toplevel_tag(object_id toplevel) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto toplevel_description(object_id toplevel) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto xwayland_serial(object_id surface) const
+        -> std::optional<std::pair<u32, u32>>;
+
+    [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
+        -> result<void>;
+
     [[nodiscard]] auto fifo_barrier(object_id surface) const
         -> std::optional<std::pair<bool, bool>>;
 

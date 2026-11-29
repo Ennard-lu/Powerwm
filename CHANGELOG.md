@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `wp_color_representation_manager_v1` surface alpha/coefficient settings,
+  `xdg_toplevel_tag_manager_v1` tags and descriptions, `xwayland_shell_v1` serialized
+  Xwayland surfaces, and `zwp_input_timestamps_manager_v1` timestamp events.
 - Added `ext_background_effect_manager_v1` blur regions, `wp_pointer_warp_v1` pointer
   warps routed to the compositor cursor, `xdg_system_bell_v1` ring notifications, and
   `ext_transient_seat_manager_v1` seats that advertise a temporary `wl_seat` global.

@@ -15,6 +15,7 @@
 #include <array>
 #include <background_effect_bindings.hpp>
 #include <chrono>
+#include <color_representation_bindings.hpp>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
 #include <filesystem>
@@ -22,6 +23,7 @@
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
+#include <input_timestamps_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
@@ -41,6 +43,7 @@
 #include <thread>
 #include <toplevel_drag_bindings.hpp>
 #include <toplevel_icon_bindings.hpp>
+#include <toplevel_tag_bindings.hpp>
 #include <transient_seat_bindings.hpp>
 #include <tuple>
 #include <vector>
@@ -51,6 +54,7 @@
 #include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
 #include <xdg_shell_bindings.hpp>
+#include <xwayland_shell_bindings.hpp>
 
 namespace {
 
@@ -4166,6 +4170,158 @@ auto test_staging_effects() -> bool {
     return server.objects().find(13) != nullptr && server.objects().find(12) == nullptr;
 }
 
+auto test_misc_protocols() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-misc.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 color_global = display.add_global("wp_color_representation_manager_v1", 1);
+    const u32 tag_global = display.add_global("xdg_toplevel_tag_manager_v1", 1);
+    const u32 xwayland_global = display.add_global("xwayland_shell_v1", 1);
+    const u32 timestamps_global = display.add_global("zwp_input_timestamps_manager_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(color_global, "wp_color_representation_manager_v1", 1, 4);
+    bind_global(tag_global, "xdg_toplevel_tag_manager_v1", 1, 5);
+    bind_global(xwayland_global, "xwayland_shell_v1", 1, 6);
+    bind_global(timestamps_global, "zwp_input_timestamps_manager_v1", 1, 7);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 2));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.write_string("tag"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 2));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.write_string("desc"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(11, 0));
+    static_cast<void>(requests.write_u32(5));
+    static_cast<void>(requests.write_u32(6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 2));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_object(13));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(9) == nullptr || server.objects().find(11) == nullptr ||
+        server.objects().find(12) == nullptr) {
+        return false;
+    }
+    if (display.alpha_mode(8) != 2) {
+        return false;
+    }
+    const auto range = display.coefficients_and_range(8);
+    if (!range || range->first != 1 || range->second != 1) {
+        return false;
+    }
+    if (display.toplevel_tag(10) != "tag" || display.toplevel_description(10) != "desc") {
+        return false;
+    }
+    const auto serial = display.xwayland_serial(8);
+    if (!serial || serial->first != 5 || serial->second != 6) {
+        return false;
+    }
+    if (!display.send_input_timestamps(1, 2, 3) || !server.flush()) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 alpha_supported = 0;
+    pwm::u32 ranges_supported = 0;
+    pwm::u32 color_done = 0;
+    pwm::u32 timestamp_events = 0;
+    pwm::u32 ts_hi = 0;
+    pwm::u32 ts_lo = 0;
+    pwm::u32 ts_ns = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 4 && header->opcode == 0) {
+            ++alpha_supported;
+        } else if (header->object == 4 && header->opcode == 1) {
+            ++ranges_supported;
+        } else if (header->object == 4 && header->opcode == 2) {
+            ++color_done;
+        } else if (header->object == 12 && header->opcode == 0) {
+            auto event = generated::zwp_input_timestamps_v1::event_timestamp::decode(reader);
+            if (!event) {
+                return false;
+            }
+            ts_hi = std::get<0>(event->arguments);
+            ts_lo = std::get<1>(event->arguments);
+            ts_ns = std::get<2>(event->arguments);
+            ++timestamp_events;
+        }
+        offset += header->size;
+    }
+    return alpha_supported == 1 && ranges_supported == 1 && color_done == 1 &&
+           timestamp_events == 1 && ts_hi == 1 && ts_lo == 2 && ts_ns == 3;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -4372,6 +4528,10 @@ int main() {
     }
     if (!test_staging_effects()) {
         std::println(stderr, "staging effects test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_misc_protocols()) {
+        std::println(stderr, "misc protocol test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

@@ -588,6 +588,84 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct color_representation_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    u32 alpha_mode = 0;
+    u32 coefficients = 0;
+    u32 range = 0;
+    u32 chroma_location = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_alpha_mode(u32 mode) -> result<void>;
+    [[nodiscard]] auto request_set_coefficients_and_range(u32 coefficients, u32 range)
+        -> result<void>;
+    [[nodiscard]] auto request_set_chroma_location(u32 location) -> result<void>;
+};
+
+struct color_representation_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_surface(object_id surface, object_id wl_surface) -> result<void>;
+};
+
+struct toplevel_tag_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    std::vector<std::pair<object_id, std::string>> tags;
+    std::vector<std::pair<object_id, std::string>> descriptions;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_toplevel_tag(object_id toplevel, std::string_view tag)
+        -> result<void>;
+    [[nodiscard]] auto request_set_toplevel_description(object_id toplevel,
+                                                        std::string_view description)
+        -> result<void>;
+};
+
+struct xwayland_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    u32 serial_lo = 0;
+    u32 serial_hi = 0;
+
+    [[nodiscard]] auto request_set_serial(u32 serial_lo, u32 serial_hi) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct xwayland_shell_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_xwayland_surface(object_id xwayland_surface, object_id surface)
+        -> result<void>;
+};
+
+struct input_timestamps_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct input_timestamps_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_keyboard_timestamps(object_id timestamps, object_id keyboard)
+        -> result<void>;
+    [[nodiscard]] auto request_get_pointer_timestamps(object_id timestamps, object_id pointer)
+        -> result<void>;
+    [[nodiscard]] auto request_get_touch_timestamps(object_id timestamps, object_id touch)
+        -> result<void>;
+};
+
 struct background_effect_surface_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1228,6 +1306,21 @@ class core_protocol {
 
     [[nodiscard]] auto blur_region(object_id surface) const -> std::optional<object_id>;
 
+    [[nodiscard]] auto alpha_mode(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto coefficients_and_range(object_id surface) const
+        -> std::optional<std::pair<u32, u32>>;
+
+    [[nodiscard]] auto toplevel_tag(object_id toplevel) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto toplevel_description(object_id toplevel) const -> std::optional<std::string>;
+
+    [[nodiscard]] auto xwayland_serial(object_id surface) const
+        -> std::optional<std::pair<u32, u32>>;
+
+    [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
+        -> result<void>;
+
     [[nodiscard]] auto fifo_barrier(object_id surface) const
         -> std::optional<std::pair<bool, bool>>;
 
@@ -1320,6 +1413,10 @@ class core_protocol {
     friend struct content_type_manager_object;
     friend struct alpha_modifier_object;
     friend struct background_effect_manager_object;
+    friend struct color_representation_manager_object;
+    friend struct toplevel_tag_manager_object;
+    friend struct xwayland_shell_object;
+    friend struct input_timestamps_manager_object;
     friend struct pointer_warp_object;
     friend struct system_bell_object;
     friend struct transient_seat_manager_object;
@@ -1470,6 +1567,15 @@ class core_protocol {
     std::vector<std::unique_ptr<system_bell_object>> system_bells_;
     std::vector<std::unique_ptr<transient_seat_manager_object>> transient_seat_managers_;
     std::vector<std::unique_ptr<transient_seat_object>> transient_seats_;
+    std::vector<std::unique_ptr<color_representation_manager_object>>
+        color_representation_managers_;
+    std::vector<std::unique_ptr<color_representation_surface_object>>
+        color_representation_surfaces_;
+    std::vector<std::unique_ptr<toplevel_tag_manager_object>> toplevel_tag_managers_;
+    std::vector<std::unique_ptr<xwayland_shell_object>> xwayland_shells_;
+    std::vector<std::unique_ptr<xwayland_surface_object>> xwayland_surfaces_;
+    std::vector<std::unique_ptr<input_timestamps_manager_object>> input_timestamps_managers_;
+    std::vector<std::unique_ptr<input_timestamps_object>> input_timestamps_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

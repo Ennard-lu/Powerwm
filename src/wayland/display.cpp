@@ -129,6 +129,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("wp_pointer_warp_v1", 1);
     add_global("xdg_system_bell_v1", 1);
     add_global("ext_transient_seat_manager_v1", 1);
+    add_global("wp_color_representation_manager_v1", 1);
+    add_global("xdg_toplevel_tag_manager_v1", 1);
+    add_global("xwayland_shell_v1", 1);
+    add_global("zwp_input_timestamps_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -705,6 +709,33 @@ auto display_service::alpha_multiplier(object_id surface) const -> std::optional
 
 auto display_service::blur_region(object_id surface) const -> std::optional<object_id> {
     return core_.blur_region(surface);
+}
+
+auto display_service::alpha_mode(object_id surface) const -> std::optional<u32> {
+    return core_.alpha_mode(surface);
+}
+
+auto display_service::coefficients_and_range(object_id surface) const
+    -> std::optional<std::pair<u32, u32>> {
+    return core_.coefficients_and_range(surface);
+}
+
+auto display_service::toplevel_tag(object_id toplevel) const -> std::optional<std::string> {
+    return core_.toplevel_tag(toplevel);
+}
+
+auto display_service::toplevel_description(object_id toplevel) const -> std::optional<std::string> {
+    return core_.toplevel_description(toplevel);
+}
+
+auto display_service::xwayland_serial(object_id surface) const
+    -> std::optional<std::pair<u32, u32>> {
+    return core_.xwayland_serial(surface);
+}
+
+auto display_service::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
+    -> result<void> {
+    return core_.send_input_timestamps(seconds_hi, seconds_lo, nanoseconds);
 }
 
 auto display_service::fifo_barrier(object_id surface) const
