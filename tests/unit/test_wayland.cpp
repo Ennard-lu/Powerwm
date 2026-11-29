@@ -18,14 +18,17 @@
 #include <filesystem>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
+#include <idle_notify_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
+#include <pointer_gestures_bindings.hpp>
 #include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <print>
 #include <relative_pointer_bindings.hpp>
+#include <session_lock_bindings.hpp>
 #include <span>
 #include <string_view>
 #include <tablet_bindings.hpp>
@@ -3270,6 +3273,9 @@ auto test_desktop_protocols() -> bool {
     const u32 constraints_global = display.add_global("zwp_pointer_constraints_v1", 1);
     const u32 tablet_global = display.add_global("zwp_tablet_manager_v2", 1);
     const u32 text_input_global = display.add_global("zwp_text_input_manager_v3", 1);
+    const u32 gestures_global = display.add_global("zwp_pointer_gestures_v1", 3);
+    const u32 idle_notify_global = display.add_global("ext_idle_notifier_v1", 1);
+    const u32 lock_global = display.add_global("ext_session_lock_manager_v1", 1);
 
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
@@ -3291,6 +3297,9 @@ auto test_desktop_protocols() -> bool {
     bind_global(constraints_global, "zwp_pointer_constraints_v1", 1, 7);
     bind_global(tablet_global, "zwp_tablet_manager_v2", 1, 14);
     bind_global(text_input_global, "zwp_text_input_manager_v3", 1, 15);
+    bind_global(gestures_global, "zwp_pointer_gestures_v1", 3, 18);
+    bind_global(idle_notify_global, "ext_idle_notifier_v1", 1, 19);
+    bind_global(lock_global, "ext_session_lock_manager_v1", 1, 20);
     static_cast<void>(requests.begin_message(3, 0));
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.end_message());
@@ -3329,6 +3338,23 @@ auto test_desktop_protocols() -> bool {
     static_cast<void>(requests.write_new_id(17));
     static_cast<void>(requests.write_object(0));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(18, 0));
+    static_cast<void>(requests.write_new_id(21));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(19, 1));
+    static_cast<void>(requests.write_new_id(22));
+    static_cast<void>(requests.write_u32(1000));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(20, 1));
+    static_cast<void>(requests.write_new_id(23));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(23, 1));
+    static_cast<void>(requests.write_new_id(24));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(17, 1));
     static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(17, 7));
@@ -3341,7 +3367,9 @@ auto test_desktop_protocols() -> bool {
     if (server.objects().find(9) == nullptr || server.objects().find(10) == nullptr ||
         server.objects().find(11) == nullptr || server.objects().find(12) == nullptr ||
         server.objects().find(13) == nullptr || server.objects().find(16) == nullptr ||
-        server.objects().find(17) == nullptr) {
+        server.objects().find(17) == nullptr || server.objects().find(21) == nullptr ||
+        server.objects().find(22) == nullptr || server.objects().find(23) == nullptr ||
+        server.objects().find(24) == nullptr) {
         return false;
     }
     const auto constraint = display.pointer_constraint(8);
@@ -3365,6 +3393,8 @@ auto test_desktop_protocols() -> bool {
     pwm::u32 relative = 0;
     pwm::u32 text_enter = 0;
     pwm::u32 text_done = 0;
+    pwm::u32 locked_event = 0;
+    pwm::u32 configure_event = 0;
     pwm::u32 tablet_added = 0;
     pwm::u32 tool_added = 0;
     pwm::u32 pad_added = 0;
@@ -3387,6 +3417,10 @@ auto test_desktop_protocols() -> bool {
             ++locked;
         } else if (header->object == 13 && header->opcode == 0) {
             ++confined;
+        } else if (header->object == 23 && header->opcode == 0) {
+            ++locked_event;
+        } else if (header->object == 24 && header->opcode == 0) {
+            ++configure_event;
         } else if (header->object == 16 && header->opcode == 0) {
             auto event = generated::zwp_tablet_seat_v2::event_tablet_added::decode(reader);
             if (!event) {

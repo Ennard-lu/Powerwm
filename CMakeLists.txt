@@ -380,6 +380,54 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/input_method_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/input_method_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/pointer-gestures-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/pointer-gestures-unstable-v1.xml"
+    COMMENT "Generating pointer_gestures bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-idle-notify-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-idle-notify-v1.xml"
+    COMMENT "Generating idle_notify bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-session-lock-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-session-lock-v1.xml"
+    COMMENT "Generating session_lock bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -412,6 +460,9 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/tablet_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/text_input_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/input_method_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

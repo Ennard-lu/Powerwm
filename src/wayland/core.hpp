@@ -449,6 +449,70 @@ struct input_panel_manager_object {
         -> result<void>;
 };
 
+struct gesture_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct gesture_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_swipe_gesture(object_id gesture, object_id pointer)
+        -> result<void>;
+    [[nodiscard]] auto request_get_pinch_gesture(object_id gesture, object_id pointer)
+        -> result<void>;
+    [[nodiscard]] auto request_get_hold_gesture(object_id gesture, object_id pointer)
+        -> result<void>;
+    [[nodiscard]] auto request_release() -> result<void>;
+};
+
+struct idle_notification_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct idle_notifier_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_idle_notification(object_id notification, u32 timeout,
+                                                     object_id seat) -> result<void>;
+    [[nodiscard]] auto request_get_input_idle_notification(object_id notification, u32 timeout,
+                                                           object_id seat) -> result<void>;
+};
+
+struct session_lock_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_ack_configure(u32 serial) -> result<void>;
+};
+
+struct session_lock_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_lock_surface(object_id lock_surface, object_id surface,
+                                                object_id output) -> result<void>;
+    [[nodiscard]] auto request_unlock_and_destroy() -> result<void>;
+};
+
+struct session_lock_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
+};
+
 struct tablet_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -878,6 +942,11 @@ class core_protocol {
     friend struct exported_object;
     friend struct imported_object;
     friend struct tablet_manager_object;
+    friend struct gesture_manager_object;
+    friend struct idle_notifier_object;
+    friend struct session_lock_manager_object;
+    friend struct session_lock_object;
+    friend struct session_lock_surface_object;
     friend struct tablet_object;
     friend struct tablet_tool_object;
     friend struct tablet_pad_object;
@@ -961,6 +1030,13 @@ class core_protocol {
     std::vector<std::unique_ptr<tablet_object>> tablets_;
     std::vector<std::unique_ptr<tablet_tool_object>> tablet_tools_;
     std::vector<std::unique_ptr<tablet_pad_object>> tablet_pads_;
+    std::vector<std::unique_ptr<gesture_manager_object>> gesture_managers_;
+    std::vector<std::unique_ptr<gesture_object>> gestures_;
+    std::vector<std::unique_ptr<idle_notifier_object>> idle_notifiers_;
+    std::vector<std::unique_ptr<idle_notification_object>> idle_notifications_;
+    std::vector<std::unique_ptr<session_lock_manager_object>> session_lock_managers_;
+    std::vector<std::unique_ptr<session_lock_object>> session_locks_;
+    std::vector<std::unique_ptr<session_lock_surface_object>> session_lock_surfaces_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

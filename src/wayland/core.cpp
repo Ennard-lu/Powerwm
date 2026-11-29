@@ -9,14 +9,17 @@
 #include <cstring>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
+#include <idle_notify_bindings.hpp>
 #include <input_method_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
+#include <pointer_gestures_bindings.hpp>
 #include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
+#include <session_lock_bindings.hpp>
 #include <string_view>
 #include <tablet_bindings.hpp>
 #include <text_input_bindings.hpp>
@@ -420,6 +423,132 @@ auto input_panel_manager_object::request_get_input_panel_surface(object_id panel
     static_cast<void>(panel_surface);
     static_cast<void>(surface);
     return {};
+}
+
+auto gesture_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto gesture_manager_object::request_get_swipe_gesture(object_id gesture, object_id pointer)
+    -> result<void> {
+    static_cast<void>(pointer);
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    return add_object<gesture_object, generated::zwp_pointer_gesture_swipe_v1>(
+        core->service().connection_ref().objects(), gesture, *object);
+}
+
+auto gesture_manager_object::request_get_pinch_gesture(object_id gesture, object_id pointer)
+    -> result<void> {
+    static_cast<void>(pointer);
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    return add_object<gesture_object, generated::zwp_pointer_gesture_pinch_v1>(
+        core->service().connection_ref().objects(), gesture, *object);
+}
+
+auto gesture_manager_object::request_get_hold_gesture(object_id gesture, object_id pointer)
+    -> result<void> {
+    static_cast<void>(pointer);
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    return add_object<gesture_object, generated::zwp_pointer_gesture_hold_v1>(
+        core->service().connection_ref().objects(), gesture, *object);
+}
+
+auto gesture_manager_object::request_release() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto idle_notification_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto idle_notifier_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto idle_notifier_object::request_get_idle_notification(object_id notification, u32 timeout,
+                                                         object_id seat) -> result<void> {
+    static_cast<void>(timeout);
+    static_cast<void>(seat);
+    auto* object =
+        core->store(core->idle_notifications_, idle_notification_object{core, notification});
+    return add_object<idle_notification_object, generated::ext_idle_notification_v1>(
+        core->service().connection_ref().objects(), notification, *object);
+}
+
+auto idle_notifier_object::request_get_input_idle_notification(object_id notification, u32 timeout,
+                                                               object_id seat) -> result<void> {
+    return request_get_idle_notification(notification, timeout, seat);
+}
+
+auto session_lock_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_lock_surface_object::request_ack_configure(u32 serial) -> result<void> {
+    static_cast<void>(serial);
+    return {};
+}
+
+auto session_lock_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_lock_object::request_get_lock_surface(object_id lock_surface, object_id surface,
+                                                   object_id output) -> result<void> {
+    static_cast<void>(surface);
+    static_cast<void>(output);
+    auto* object =
+        core->store(core->session_lock_surfaces_, session_lock_surface_object{core, lock_surface});
+    if (auto added =
+            add_object<session_lock_surface_object, generated::ext_session_lock_surface_v1>(
+                core->service().connection_ref().objects(), lock_surface, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::ext_session_lock_surface_v1::event_configure event{};
+    std::get<0>(event.arguments) = core->service().next_serial();
+    std::get<1>(event.arguments) = core->output_width_;
+    std::get<2>(event.arguments) = core->output_height_;
+    protocol_writer writer;
+    if (auto encoded = generated::ext_session_lock_surface_v1::event_configure::encode(
+            writer, lock_surface, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto session_lock_object::request_unlock_and_destroy() -> result<void> {
+    generated::ext_session_lock_v1::event_finished event{};
+    protocol_writer writer;
+    if (auto encoded = generated::ext_session_lock_v1::event_finished::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    return core->service().destroy_object(id);
+}
+
+auto session_lock_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
+    auto* object = core->store(core->session_locks_, session_lock_object{core, lock});
+    if (auto added = add_object<session_lock_object, generated::ext_session_lock_v1>(
+            core->service().connection_ref().objects(), lock, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::ext_session_lock_v1::event_locked event{};
+    protocol_writer writer;
+    if (auto encoded = generated::ext_session_lock_v1::event_locked::encode(writer, lock, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
 }
 
 auto tablet_object::request_destroy() -> result<void> {
@@ -1810,6 +1939,21 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::zwp_pointer_gestures_v1::name) {
+        auto* object = store(gesture_managers_, gesture_manager_object{this, id});
+        return add_object<gesture_manager_object, generated::zwp_pointer_gestures_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_idle_notifier_v1::name) {
+        auto* object = store(idle_notifiers_, idle_notifier_object{this, id});
+        return add_object<idle_notifier_object, generated::ext_idle_notifier_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_session_lock_manager_v1::name) {
+        auto* object = store(session_lock_managers_, session_lock_manager_object{this, id});
+        return add_object<session_lock_manager_object, generated::ext_session_lock_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::zwp_tablet_manager_v2::name) {
         auto* object = store(tablet_managers_, tablet_manager_object{this, id});
         return add_object<tablet_manager_object, generated::zwp_tablet_manager_v2>(
@@ -2114,6 +2258,13 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(tablets_, id));
     static_cast<void>(discard_entry(tablet_tools_, id));
     static_cast<void>(discard_entry(tablet_pads_, id));
+    static_cast<void>(discard_entry(gesture_managers_, id));
+    static_cast<void>(discard_entry(gestures_, id));
+    static_cast<void>(discard_entry(idle_notifiers_, id));
+    static_cast<void>(discard_entry(idle_notifications_, id));
+    static_cast<void>(discard_entry(session_lock_managers_, id));
+    static_cast<void>(discard_entry(session_locks_, id));
+    static_cast<void>(discard_entry(session_lock_surfaces_, id));
     static_cast<void>(discard_entry(text_input_managers_, id));
     static_cast<void>(discard_entry(text_inputs_, id));
     static_cast<void>(discard_entry(input_methods_, id));

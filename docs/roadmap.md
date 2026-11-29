@@ -215,6 +215,7 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
+- [x] pointer-gestures, ext-idle-notify, and ext-session-lock lifecycle objects;
 - [x] interactive xdg_toplevel move/resize with edge-based bounds updates;
 - [x] tablet manager/seat with tablet/tool/pad device objects and added events;
 - [x] text-input v3 with focus enter/leave and done;
