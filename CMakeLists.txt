@@ -782,19 +782,19 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
 
 add_custom_command(
     OUTPUT
-        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
-        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp"
     COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
         "${CMAKE_SOURCE_DIR}/protocols/drm-lease-v1.xml"
-        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
-        "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp"
     DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/drm-lease-v1.xml"
     COMMENT "Generating drm_lease bindings"
     VERBATIM
 )
 list(APPEND POWERWM_PROTOCOL_OUTPUTS
-    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.hpp"
-    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp")
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp")
 
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
@@ -853,7 +853,7 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/xwayland_shell_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp"
-    "${POWERWM_GENERATED_PROTOCOL_DIR}/drm_lease_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

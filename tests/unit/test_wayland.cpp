@@ -18,7 +18,7 @@
 #include <color_representation_bindings.hpp>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
-#include <drm_lease_bindings.hpp>
+#include <lease_bindings.hpp>
 #include <filesystem>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
