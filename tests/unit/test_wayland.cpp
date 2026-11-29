@@ -15,6 +15,7 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <cursor_shape_bindings.hpp>
 #include <filesystem>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
@@ -3276,6 +3277,10 @@ auto test_desktop_protocols() -> bool {
     const u32 gestures_global = display.add_global("zwp_pointer_gestures_v1", 3);
     const u32 idle_notify_global = display.add_global("ext_idle_notifier_v1", 1);
     const u32 lock_global = display.add_global("ext_session_lock_manager_v1", 1);
+    const u32 cursor_shape_global = display.add_global("wp_cursor_shape_manager_v1", 1);
+    const u32 single_pixel_global = display.add_global("wp_single_pixel_buffer_manager_v1", 1);
+    const u32 commit_timing_global = display.add_global("wp_commit_timing_manager_v1", 1);
+    const u32 tearing_global = display.add_global("wp_tearing_control_manager_v1", 1);
 
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
@@ -3300,6 +3305,10 @@ auto test_desktop_protocols() -> bool {
     bind_global(gestures_global, "zwp_pointer_gestures_v1", 3, 18);
     bind_global(idle_notify_global, "ext_idle_notifier_v1", 1, 19);
     bind_global(lock_global, "ext_session_lock_manager_v1", 1, 20);
+    bind_global(cursor_shape_global, "wp_cursor_shape_manager_v1", 1, 25);
+    bind_global(single_pixel_global, "wp_single_pixel_buffer_manager_v1", 1, 26);
+    bind_global(commit_timing_global, "wp_commit_timing_manager_v1", 1, 27);
+    bind_global(tearing_global, "wp_tearing_control_manager_v1", 1, 28);
     static_cast<void>(requests.begin_message(3, 0));
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.end_message());
@@ -3355,6 +3364,37 @@ auto test_desktop_protocols() -> bool {
     static_cast<void>(requests.write_object(8));
     static_cast<void>(requests.write_object(0));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(25, 1));
+    static_cast<void>(requests.write_new_id(33));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(26, 1));
+    static_cast<void>(requests.write_new_id(34));
+    static_cast<void>(requests.write_u32(0x10));
+    static_cast<void>(requests.write_u32(0x20));
+    static_cast<void>(requests.write_u32(0x30));
+    static_cast<void>(requests.write_u32(0xff));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(27, 1));
+    static_cast<void>(requests.write_new_id(35));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(28, 1));
+    static_cast<void>(requests.write_new_id(36));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(33, 1));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_u32(9));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(35, 0));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(36, 0));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(17, 1));
     static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(17, 7));
@@ -3369,7 +3409,24 @@ auto test_desktop_protocols() -> bool {
         server.objects().find(13) == nullptr || server.objects().find(16) == nullptr ||
         server.objects().find(17) == nullptr || server.objects().find(21) == nullptr ||
         server.objects().find(22) == nullptr || server.objects().find(23) == nullptr ||
-        server.objects().find(24) == nullptr) {
+        server.objects().find(24) == nullptr || server.objects().find(33) == nullptr ||
+        server.objects().find(34) == nullptr || server.objects().find(35) == nullptr ||
+        server.objects().find(36) == nullptr) {
+        return false;
+    }
+    const auto pixels = display.buffer_pixels(34);
+    if (!pixels || pixels->size() != 4 || (*pixels)[0] != std::byte{0x10} ||
+        (*pixels)[1] != std::byte{0x20} || (*pixels)[2] != std::byte{0x30} ||
+        (*pixels)[3] != std::byte{0xff}) {
+        return false;
+    }
+    if (display.cursor_shape(33) != 9) {
+        return false;
+    }
+    if (display.commit_timer(35) != ((static_cast<pwm::u64>(1) << 32U) | 2U)) {
+        return false;
+    }
+    if (display.tearing_hint(36) != 1) {
         return false;
     }
     const auto constraint = display.pointer_constraint(8);

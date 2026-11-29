@@ -449,6 +449,70 @@ struct input_panel_manager_object {
         -> result<void>;
 };
 
+struct cursor_shape_device_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 shape = 1;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_shape(u32 serial, u32 shape) -> result<void>;
+};
+
+struct cursor_shape_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_pointer(object_id device, object_id pointer) -> result<void>;
+    [[nodiscard]] auto request_get_tablet_tool_v2(object_id device, object_id tool) -> result<void>;
+};
+
+struct single_pixel_buffer_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_create_u32_rgba_buffer(object_id buffer, u32 r, u32 g, u32 b, u32 a)
+        -> result<void>;
+};
+
+struct commit_timer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 timestamp_hi = 0;
+    u32 timestamp_lo = 0;
+    u32 flags = 0;
+
+    [[nodiscard]] auto request_set_timestamp(u32 hi, u32 lo, u32 flags) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct commit_timing_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_timer(object_id timer, object_id surface) -> result<void>;
+};
+
+struct tearing_control_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 hint = 0;
+
+    [[nodiscard]] auto request_set_presentation_hint(u32 hint) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct tearing_control_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_tearing_control(object_id control, object_id surface)
+        -> result<void>;
+};
+
 struct gesture_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -717,6 +781,7 @@ struct buffer_object {
     bool server_created = false;
     platform::wayland::file_descriptor dmabuf_fd;
     u64 modifier = 0;
+    std::vector<std::byte> owned_pixels;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
@@ -868,6 +933,12 @@ class core_protocol {
 
     [[nodiscard]] auto buffer_pixels(object_id id) noexcept -> result<std::span<const std::byte>>;
 
+    [[nodiscard]] auto cursor_shape(object_id device) const -> std::optional<u32>;
+
+    [[nodiscard]] auto tearing_hint(object_id control) const -> std::optional<u32>;
+
+    [[nodiscard]] auto commit_timer(object_id timer) const -> std::optional<u64>;
+
     [[nodiscard]] auto keyboards() const noexcept -> std::span<const object_id>;
 
     [[nodiscard]] auto pointers() const noexcept -> std::span<const object_id>;
@@ -943,6 +1014,11 @@ class core_protocol {
     friend struct imported_object;
     friend struct tablet_manager_object;
     friend struct gesture_manager_object;
+    friend struct cursor_shape_manager_object;
+    friend struct single_pixel_buffer_manager_object;
+    friend struct single_pixel_buffer_object;
+    friend struct commit_timing_manager_object;
+    friend struct tearing_control_manager_object;
     friend struct idle_notifier_object;
     friend struct session_lock_manager_object;
     friend struct session_lock_object;
@@ -1032,6 +1108,13 @@ class core_protocol {
     std::vector<std::unique_ptr<tablet_pad_object>> tablet_pads_;
     std::vector<std::unique_ptr<gesture_manager_object>> gesture_managers_;
     std::vector<std::unique_ptr<gesture_object>> gestures_;
+    std::vector<std::unique_ptr<cursor_shape_manager_object>> cursor_shape_managers_;
+    std::vector<std::unique_ptr<cursor_shape_device_object>> cursor_shape_devices_;
+    std::vector<std::unique_ptr<single_pixel_buffer_manager_object>> single_pixel_managers_;
+    std::vector<std::unique_ptr<commit_timing_manager_object>> commit_timing_managers_;
+    std::vector<std::unique_ptr<commit_timer_object>> commit_timers_;
+    std::vector<std::unique_ptr<tearing_control_manager_object>> tearing_managers_;
+    std::vector<std::unique_ptr<tearing_control_object>> tearing_controls_;
     std::vector<std::unique_ptr<idle_notifier_object>> idle_notifiers_;
     std::vector<std::unique_ptr<idle_notification_object>> idle_notifications_;
     std::vector<std::unique_ptr<session_lock_manager_object>> session_lock_managers_;

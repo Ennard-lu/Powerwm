@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `wp_cursor_shape_manager_v1` devices with shape state,
+  `wp_single_pixel_buffer_manager_v1` server-side RGBA buffers, `wp_commit_timing_manager_v1`
+  timers, and `wp_tearing_control_manager_v1` presentation hints.
 - Added `zwp_pointer_gestures_v1` swipe/pinch/hold objects, `ext_idle_notifier_v1`
   idle/input-idle notifications, and `ext_session_lock_manager_v1` lock/lock-surface
   lifecycle with locked/finished/configure events.

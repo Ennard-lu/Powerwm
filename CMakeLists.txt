@@ -428,6 +428,70 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/cursor-shape-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/cursor-shape-v1.xml"
+    COMMENT "Generating cursor_shape bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/single-pixel-buffer-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/single-pixel-buffer-v1.xml"
+    COMMENT "Generating single_pixel_buffer bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/commit-timing-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/commit-timing-v1.xml"
+    COMMENT "Generating commit_timing bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/tearing-control-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/tearing-control-v1.xml"
+    COMMENT "Generating tearing_control bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -463,6 +527,10 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_gestures_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/idle_notify_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_lock_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/cursor_shape_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/single_pixel_buffer_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/commit_timing_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/tearing_control_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

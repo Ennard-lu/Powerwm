@@ -102,6 +102,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_pointer_gestures_v1", 3);
     add_global("ext_idle_notifier_v1", 1);
     add_global("ext_session_lock_manager_v1", 1);
+    add_global("wp_cursor_shape_manager_v1", 1);
+    add_global("wp_single_pixel_buffer_manager_v1", 1);
+    add_global("wp_commit_timing_manager_v1", 1);
+    add_global("wp_tearing_control_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -624,6 +628,22 @@ auto display_service::set_dma_buf_device(std::span<const std::byte> device) -> v
 
 auto display_service::pointer_constraint(object_id surface) const -> std::optional<bool> {
     return core_.pointer_constraint(surface);
+}
+
+auto display_service::buffer_pixels(object_id id) -> result<std::span<const std::byte>> {
+    return core_.buffer_pixels(id);
+}
+
+auto display_service::cursor_shape(object_id device) const -> std::optional<u32> {
+    return core_.cursor_shape(device);
+}
+
+auto display_service::tearing_hint(object_id control) const -> std::optional<u32> {
+    return core_.tearing_hint(control);
+}
+
+auto display_service::commit_timer(object_id timer) const -> std::optional<u64> {
+    return core_.commit_timer(timer);
 }
 
 auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,

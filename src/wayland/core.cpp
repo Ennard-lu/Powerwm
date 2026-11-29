@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <commit_timing_bindings.hpp>
 #include <cstring>
+#include <cursor_shape_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
@@ -20,8 +22,10 @@
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
 #include <session_lock_bindings.hpp>
+#include <single_pixel_buffer_bindings.hpp>
 #include <string_view>
 #include <tablet_bindings.hpp>
+#include <tearing_control_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
@@ -423,6 +427,97 @@ auto input_panel_manager_object::request_get_input_panel_surface(object_id panel
     static_cast<void>(panel_surface);
     static_cast<void>(surface);
     return {};
+}
+
+auto cursor_shape_device_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto cursor_shape_device_object::request_set_shape(u32 serial, u32 shape) -> result<void> {
+    static_cast<void>(serial);
+    this->shape = shape;
+    return {};
+}
+
+auto cursor_shape_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto cursor_shape_manager_object::request_get_pointer(object_id device, object_id pointer)
+    -> result<void> {
+    static_cast<void>(pointer);
+    auto* object =
+        core->store(core->cursor_shape_devices_, cursor_shape_device_object{core, device});
+    return add_object<cursor_shape_device_object, generated::wp_cursor_shape_device_v1>(
+        core->service().connection_ref().objects(), device, *object);
+}
+
+auto cursor_shape_manager_object::request_get_tablet_tool_v2(object_id device, object_id tool)
+    -> result<void> {
+    static_cast<void>(tool);
+    auto* object =
+        core->store(core->cursor_shape_devices_, cursor_shape_device_object{core, device});
+    return add_object<cursor_shape_device_object, generated::wp_cursor_shape_device_v1>(
+        core->service().connection_ref().objects(), device, *object);
+}
+
+auto single_pixel_buffer_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto single_pixel_buffer_manager_object::request_create_u32_rgba_buffer(object_id buffer, u32 r,
+                                                                        u32 g, u32 b, u32 a)
+    -> result<void> {
+    auto* object = core->store(core->buffers_, buffer_object{core, buffer, 0, 0, 1, 1, 4, 0});
+    object->owned_pixels = {static_cast<std::byte>(r), static_cast<std::byte>(g),
+                            static_cast<std::byte>(b), static_cast<std::byte>(a)};
+    return add_object<buffer_object, generated::wl_buffer>(
+        core->service().connection_ref().objects(), buffer, *object);
+}
+
+auto commit_timer_object::request_set_timestamp(u32 hi, u32 lo, u32 flags) -> result<void> {
+    timestamp_hi = hi;
+    timestamp_lo = lo;
+    this->flags = flags;
+    return {};
+}
+
+auto commit_timer_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto commit_timing_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto commit_timing_manager_object::request_get_timer(object_id timer, object_id surface)
+    -> result<void> {
+    static_cast<void>(surface);
+    auto* object = core->store(core->commit_timers_, commit_timer_object{core, timer});
+    return add_object<commit_timer_object, generated::wp_commit_timer_v1>(
+        core->service().connection_ref().objects(), timer, *object);
+}
+
+auto tearing_control_object::request_set_presentation_hint(u32 hint) -> result<void> {
+    this->hint = hint;
+    return {};
+}
+
+auto tearing_control_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tearing_control_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tearing_control_manager_object::request_get_tearing_control(object_id control,
+                                                                 object_id surface)
+    -> result<void> {
+    static_cast<void>(surface);
+    auto* object = core->store(core->tearing_controls_, tearing_control_object{core, control});
+    return add_object<tearing_control_object, generated::wp_tearing_control_v1>(
+        core->service().connection_ref().objects(), control, *object);
 }
 
 auto gesture_object::request_destroy() -> result<void> {
@@ -1939,6 +2034,27 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_cursor_shape_manager_v1::name) {
+        auto* object = store(cursor_shape_managers_, cursor_shape_manager_object{this, id});
+        return add_object<cursor_shape_manager_object, generated::wp_cursor_shape_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_single_pixel_buffer_manager_v1::name) {
+        auto* object = store(single_pixel_managers_, single_pixel_buffer_manager_object{this, id});
+        return add_object<single_pixel_buffer_manager_object,
+                          generated::wp_single_pixel_buffer_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_commit_timing_manager_v1::name) {
+        auto* object = store(commit_timing_managers_, commit_timing_manager_object{this, id});
+        return add_object<commit_timing_manager_object, generated::wp_commit_timing_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_tearing_control_manager_v1::name) {
+        auto* object = store(tearing_managers_, tearing_control_manager_object{this, id});
+        return add_object<tearing_control_manager_object, generated::wp_tearing_control_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::zwp_pointer_gestures_v1::name) {
         auto* object = store(gesture_managers_, gesture_manager_object{this, id});
         return add_object<gesture_manager_object, generated::zwp_pointer_gestures_v1>(
@@ -2260,6 +2376,13 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(tablet_pads_, id));
     static_cast<void>(discard_entry(gesture_managers_, id));
     static_cast<void>(discard_entry(gestures_, id));
+    static_cast<void>(discard_entry(cursor_shape_managers_, id));
+    static_cast<void>(discard_entry(cursor_shape_devices_, id));
+    static_cast<void>(discard_entry(single_pixel_managers_, id));
+    static_cast<void>(discard_entry(commit_timing_managers_, id));
+    static_cast<void>(discard_entry(commit_timers_, id));
+    static_cast<void>(discard_entry(tearing_managers_, id));
+    static_cast<void>(discard_entry(tearing_controls_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -2388,6 +2511,33 @@ auto core_protocol::pointer_constraint(object_id surface) const -> std::optional
     for (const auto& confined : confined_pointers_) {
         if (confined->surface == surface) {
             return false;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::cursor_shape(object_id device) const -> std::optional<u32> {
+    for (const auto& entry : cursor_shape_devices_) {
+        if (entry->id == device) {
+            return entry->shape;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> {
+    for (const auto& entry : tearing_controls_) {
+        if (entry->id == control) {
+            return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::commit_timer(object_id timer) const -> std::optional<u64> {
+    for (const auto& entry : commit_timers_) {
+        if (entry->id == timer) {
+            return (static_cast<u64>(entry->timestamp_hi) << 32U) | entry->timestamp_lo;
         }
     }
     return std::nullopt;
@@ -2722,6 +2872,9 @@ auto core_protocol::buffer_pixels(object_id id) noexcept -> result<std::span<con
     buffer_object* target = buffer(id);
     if (target == nullptr) {
         return std::unexpected(make_error(error_code::protocol, "buffer is unknown"));
+    }
+    if (!target->owned_pixels.empty()) {
+        return std::span<const std::byte>{target->owned_pixels};
     }
     const auto pool =
         std::ranges::find_if(pools_, [target](const std::unique_ptr<shm_pool_object>& object) {
