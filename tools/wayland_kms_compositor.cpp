@@ -698,6 +698,8 @@ auto launch_terminal(const compositor_state& state) -> void {
     std::vector<std::string> arguments{terminal};
     if (command != nullptr && command[0] != '\0') {
         arguments.insert(arguments.end(), {"-e", "sh", "-c", command});
+    } else {
+        arguments.insert(arguments.end(), {"-e", "zsh"});
     }
     std::vector<char*> argv;
     argv.reserve(arguments.size() + 1);
@@ -727,6 +729,10 @@ auto on_input_event(void* context, event::poll_event) -> void {
             }
             if (input_event->pressed && state.super_pressed && input_event->key_code == 28) {
                 launch_terminal(state);
+            }
+            if (input_event->pressed && state.super_pressed && input_event->key_code == 50) {
+                std::println("exit requested via Super+M");
+                state.running = false;
             }
             for (const auto& session : state.clients) {
                 if (session->closed) {
@@ -1257,7 +1263,7 @@ auto on_timer(void* context, event::poll_event) -> void {
     if (any_waiting) {
         return;
     }
-    if (state.frame >= state.frame_count) {
+    if (state.frame_count != 0 && state.frame >= state.frame_count) {
         state.running = false;
         return;
     }
@@ -1313,7 +1319,7 @@ auto on_timer(void* context, event::poll_event) -> void {
 
 auto parse_frame_count(int argc, char** argv) -> std::optional<pwm::u32> {
     if (argc == 1) {
-        return 180;
+        return 0;
     }
     if (argc > 3) {
         return std::nullopt;
@@ -1321,7 +1327,7 @@ auto parse_frame_count(int argc, char** argv) -> std::optional<pwm::u32> {
     const std::string_view text{argv[1]};
     pwm::u32 value = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || end != text.data() + text.size() || value == 0) {
+    if (error != std::errc{} || end != text.data() + text.size()) {
         return std::nullopt;
     }
     return value;
@@ -1410,7 +1416,8 @@ auto create_vulkan_runtime(vulkan_runtime& runtime, pwm::u32 width_px, pwm::u32 
 int main(int argc, char** argv) {
     const auto frame_count = parse_frame_count(argc, argv);
     if (!frame_count) {
-        std::println(stderr, "usage: powerwm_wayland_kms_compositor [frame-count] [socket-path]");
+        std::println(stderr, "usage: powerwm_wayland_kms_compositor [frame-count] [socket-path]\n"
+                             "       omit frame-count or pass 0 to run until Super+M");
         return EXIT_FAILURE;
     }
 
