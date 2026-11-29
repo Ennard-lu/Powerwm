@@ -65,9 +65,10 @@ Working today:
 - `linux-dmabuf-v1` with Vulkan DMA-BUF import for surface rendering
 - `wlr-layer-shell-unstable-v1` panels, bars, and overlays
 - external-only output selection via `POWERWM_OUTPUT_CONNECTOR`
-- debug terminal launching: Super+Enter spawns `alacritty -e zsh`; Super+M exits the
-  compositor; omitting the frame count runs until Super+M; `POWERWM_TERMINAL`,
-  `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal
+- debug terminal launching: Super+Enter or F11 spawns `alacritty -e zsh`; Super+M or F12
+  exits; omitting the frame count runs until exit; `POWERWM_TERMINAL`,
+  `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal;
+  `kill -USR1 <pid>` exits and `kill -USR2 <pid>` opens a terminal from another TTY
 - coroutine `task<T>` client sessions, page-flip frame callbacks, buffer release,
   primary selection, object-id/version validation, pending/current surface state, and
   deterministic wire/XML fuzzing, steady-state object reclamation, xdg_popup placement,

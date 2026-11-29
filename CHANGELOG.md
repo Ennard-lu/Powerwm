@@ -114,9 +114,9 @@ pre-1.0 `0.x.y` convention.
   on `set_position`, fixing Alacritty frame misalignment.
 - `POWERWM_OUTPUT_CONNECTOR` selects a single connector so tests can target the external
   display without modifying the internal panel.
-- Debug terminal launcher: Super+Enter spawns `alacritty -e zsh`, Super+M exits, and the
-  compositor can run without a frame limit. `POWERWM_TERMINAL`,
-  `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal.
+- Debug terminal launcher: Super+Enter or F11 spawns `alacritty -e zsh`, Super+M or F12
+  exits, and the compositor can run without a frame limit. Shortcuts accept evdev and xkb
+  key codes, and SIGUSR1/SIGUSR2 provide input-independent exit/terminal control.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

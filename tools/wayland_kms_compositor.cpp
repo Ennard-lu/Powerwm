@@ -28,6 +28,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
@@ -44,6 +45,17 @@
 extern char** environ;
 
 namespace {
+
+volatile std::sig_atomic_t exit_requested = 0;
+volatile std::sig_atomic_t terminal_requested = 0;
+
+auto on_control_signal(int signal) -> void {
+    if (signal == SIGUSR1) {
+        exit_requested = 1;
+    } else if (signal == SIGUSR2) {
+        terminal_requested = 1;
+    }
+}
 
 namespace drm = pwm::platform::drm;
 namespace event = pwm::platform::event;
@@ -724,14 +736,25 @@ auto on_input_event(void* context, event::poll_event) -> void {
     }
     while (auto input_event = state.input->next_event()) {
         if (input_event->type == input::input_event_type::keyboard_key) {
-            if (input_event->key_code == 125 || input_event->key_code == 126) {
+            const bool super_key = input_event->key_code == 125 || input_event->key_code == 126 ||
+                                   input_event->key_code == 133 || input_event->key_code == 134;
+            if (super_key) {
                 state.super_pressed = input_event->pressed;
             }
-            if (input_event->pressed && state.super_pressed && input_event->key_code == 28) {
+            if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+                std::println("key code={} pressed={} super={}", input_event->key_code,
+                             input_event->pressed, state.super_pressed);
+            }
+            const bool enter_key = input_event->key_code == 28 || input_event->key_code == 36;
+            const bool menu_key = input_event->key_code == 50 || input_event->key_code == 58;
+            const bool f11_key = input_event->key_code == 87 || input_event->key_code == 95;
+            const bool f12_key = input_event->key_code == 88 || input_event->key_code == 96;
+            if (input_event->pressed &&
+                ((state.super_pressed && enter_key) || f11_key)) {
                 launch_terminal(state);
             }
-            if (input_event->pressed && state.super_pressed && input_event->key_code == 50) {
-                std::println("exit requested via Super+M");
+            if (input_event->pressed && ((state.super_pressed && menu_key) || f12_key)) {
+                std::println("exit requested via shortcut");
                 state.running = false;
             }
             for (const auto& session : state.clients) {
@@ -1207,6 +1230,14 @@ auto on_timer(void* context, event::poll_event) -> void {
         }
     }
 
+    if (exit_requested != 0) {
+        state.running = false;
+        return;
+    }
+    if (terminal_requested != 0) {
+        terminal_requested = 0;
+        launch_terminal(state);
+    }
     if (!state.session_enabled) {
         return;
     }
@@ -1421,6 +1452,8 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
 
+    std::signal(SIGUSR1, on_control_signal);
+    std::signal(SIGUSR2, on_control_signal);
     const std::string socket_path = argc >= 3 ? argv[2] : "/tmp/powerwm-kms-wayland.sock";
     auto runtime = open_drm_runtime();
     auto& device = runtime.device.value();
