@@ -122,7 +122,10 @@ pre-1.0 `0.x.y` convention.
 - Input devices are opened through the libseat session (logind TakeDevice), so libinput can
   read keyboards even when `/dev/input` nodes have no user ACL.
 - Keyboard keymaps are compiled with xkbcommon using `XKB_DEFAULT_LAYOUT/VARIANT/OPTIONS`,
-  and modifier state is delivered to clients on every change.
+  modifier state is delivered to clients on every change, and wl_keyboard carries evdev
+  key codes so clients add the xkb offset exactly once (fixes u→a style offsets).
+- `POWERWM_SCREENSHOT_PATH` + `SIGWINCH` dump the last scanned-out frame to a PPM for
+  visual debugging.
 - Scene rendering binds one descriptor set per draw instead of a fixed texture array, and
   allocates up to 512 sets per frame, removing the fixed texture-slot limit and white
   fallback blocks.

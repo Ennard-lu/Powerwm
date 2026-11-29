@@ -66,7 +66,8 @@ Working today:
 - `wlr-layer-shell-unstable-v1` panels, bars, and overlays
 - external-only output selection via `POWERWM_OUTPUT_CONNECTOR`
 - libseat-backed input device opening and xkbcommon keymaps (`XKB_DEFAULT_*`)
-- up to 128 scene textures
+- per-draw texture descriptor sets (no fixed texture-slot limit)
+- screenshot capture with `POWERWM_SCREENSHOT_PATH` + `kill -WINCH <pid>`
 - debug terminal launching: Super+Enter or F11 spawns `alacritty -e zsh`; Super+M or F12
   exits; omitting the frame count runs until exit; `POWERWM_TERMINAL`,
   `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal;

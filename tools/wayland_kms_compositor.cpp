@@ -38,6 +38,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/mman.h>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -49,12 +50,15 @@ namespace {
 
 volatile std::sig_atomic_t exit_requested = 0;
 volatile std::sig_atomic_t terminal_requested = 0;
+volatile std::sig_atomic_t screenshot_requested = 0;
 
 auto on_control_signal(int signal) -> void {
     if (signal == SIGUSR1) {
         exit_requested = 1;
     } else if (signal == SIGUSR2) {
         terminal_requested = 1;
+    } else if (signal == SIGWINCH) {
+        screenshot_requested = 1;
     }
 }
 
@@ -120,6 +124,7 @@ struct output_runtime {
     std::array<const drm::dma_buf_framebuffer*, buffer_count> framebuffer_ptrs{};
     std::array<const vk::dma_buf_image*, buffer_count> image_ptrs{};
     pwm::u32 next_buffer = 0;
+    pwm::u32 last_presented = 0;
     pwm::i32 viewport_x = 0;
     pwm::i32 viewport_y = 0;
     bool waiting = false;
@@ -151,6 +156,7 @@ struct compositor_state {
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
     std::string socket_path;
+    std::string screenshot_path;
     std::string keyboard_keymap;
     xkb_context* xkb_context_ = nullptr;
     xkb_keymap* xkb_keymap_ = nullptr;
@@ -737,6 +743,41 @@ auto close_input_device(void* context, pwm::handle_t fd) -> void {
     }
 }
 
+auto dump_frame(const compositor_state& state) -> void {
+    if (state.screenshot_path.empty() || state.output_runtimes.empty()) {
+        return;
+    }
+    const output_runtime& runtime = *state.output_runtimes.front();
+    const vk::dma_buf_image& image = runtime.images[runtime.last_presented].value();
+    const pwm::usize size = static_cast<pwm::usize>(image.pitch_bytes()) * image.height_px();
+    void* mapping = ::mmap(nullptr, size, PROT_READ, MAP_SHARED, image.fd(), 0);
+    if (mapping == MAP_FAILED) {
+        std::println(stderr, "screenshot mmap failed");
+        return;
+    }
+    std::ofstream file{state.screenshot_path, std::ios::binary};
+    if (!file) {
+        ::munmap(mapping, size);
+        std::println(stderr, "screenshot open failed");
+        return;
+    }
+    file << "P6\n" << image.width_px() << " " << image.height_px() << "\n255\n";
+    const auto* bytes = static_cast<const pwm::u8*>(mapping);
+    std::vector<char> row(static_cast<pwm::usize>(image.width_px()) * 3);
+    const bool rgba = image.pixel_format() == vk::dma_buf_pixel_format::rgba8888;
+    for (pwm::u32 y = 0; y < image.height_px(); ++y) {
+        const pwm::u8* source = bytes + static_cast<pwm::usize>(y) * image.pitch_bytes();
+        for (pwm::u32 x = 0; x < image.width_px(); ++x) {
+            row[x * 3] = static_cast<char>(source[x * 4 + (rgba ? 0 : 2)]);
+            row[x * 3 + 1] = static_cast<char>(source[x * 4 + 1]);
+            row[x * 3 + 2] = static_cast<char>(source[x * 4 + (rgba ? 2 : 0)]);
+        }
+        file.write(row.data(), static_cast<std::streamsize>(row.size()));
+    }
+    ::munmap(mapping, size);
+    std::println("screenshot written to {}", state.screenshot_path);
+}
+
 auto launch_terminal(const compositor_state& state) -> void {
     const char* configured = std::getenv("POWERWM_TERMINAL");
     const std::string terminal = configured != nullptr ? configured : "alacritty";
@@ -834,7 +875,7 @@ auto on_input_event(void* context, event::poll_event) -> void {
                     continue;
                 }
                 static_cast<void>(session->display.send_keyboard_key(
-                    input_event->time_ms, input_event->key_code + 8, input_event->pressed));
+                    input_event->time_ms, input_event->key_code, input_event->pressed));
                 static_cast<void>(session->connection.flush());
             }
             continue;
@@ -1138,6 +1179,7 @@ auto present_frame(compositor_state& state, output_runtime& runtime, pwm::u32 in
     }
     runtime.allow_modeset = false;
     runtime.waiting = true;
+    runtime.last_presented = index;
     runtime.waiting_ticks = 0;
     return {};
 }
@@ -1317,6 +1359,10 @@ auto on_timer(void* context, event::poll_event) -> void {
     if (terminal_requested != 0) {
         terminal_requested = 0;
         launch_terminal(state);
+    }
+    if (screenshot_requested != 0) {
+        screenshot_requested = 0;
+        dump_frame(state);
     }
     if (!state.session_enabled) {
         return;
@@ -1535,6 +1581,7 @@ int main(int argc, char** argv) {
 
     std::signal(SIGUSR1, on_control_signal);
     std::signal(SIGUSR2, on_control_signal);
+    std::signal(SIGWINCH, on_control_signal);
     const std::string socket_path = argc >= 3 ? argv[2] : "/tmp/powerwm-kms-wayland.sock";
     auto runtime = open_drm_runtime();
     auto& device = runtime.device.value();
@@ -1685,6 +1732,9 @@ int main(int argc, char** argv) {
     state.xkb_state_ = built_state;
     if (state.xkb_state_ == nullptr) {
         std::println(stderr, "warning: xkb keymap unavailable");
+    }
+    if (const char* shot = std::getenv("POWERWM_SCREENSHOT_PATH"); shot != nullptr) {
+        state.screenshot_path = shot;
     }
     if (const char* raw_timeout = std::getenv("POWERWM_TIMEOUT_SECONDS"); raw_timeout != nullptr) {
         pwm::u32 seconds = 0;
