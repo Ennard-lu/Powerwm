@@ -154,6 +154,7 @@ struct subsurface_object {
     object_id parent = 0;
     i32 x = 0;
     i32 y = 0;
+    bool sync = true;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_position(i32 x, i32 y) -> result<void>;
@@ -467,6 +468,7 @@ struct surface_object {
     std::vector<base::recti> pending_damage;
     std::vector<object_id> pending_frame_callbacks;
     bool mapped_outputs = false;
+    bool pending_sync_commit = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_attach(object_id buffer, i32 x, i32 y) -> result<void>;
@@ -509,6 +511,10 @@ class core_protocol {
 
     [[nodiscard]] auto subsurface_children(object_id parent) const
         -> std::vector<const subsurface_object*>;
+
+    [[nodiscard]] auto synced_subsurface(object_id surface) const noexcept -> bool;
+    [[nodiscard]] auto notify_surface(surface_object& surface) -> result<void>;
+    [[nodiscard]] auto apply_synced_children(object_id parent) -> result<void>;
 
     [[nodiscard]] auto subsurface_objects() const -> std::vector<const subsurface_object*>;
 

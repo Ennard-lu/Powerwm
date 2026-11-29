@@ -790,6 +790,13 @@ auto on_input_event(void* context, event::poll_event) -> void {
                     xkb_state_serialize_layout(state.xkb_state_, XKB_STATE_LAYOUT_EFFECTIVE);
                 const pwm::u32 signature =
                     depressed | (latched << 8U) | (locked << 16U) | (group << 24U);
+                if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+                    const xkb_keysym_t symbol =
+                        xkb_state_key_get_one_sym(state.xkb_state_, keycode);
+                    char name[64]{};
+                    xkb_keysym_get_name(symbol, name, sizeof(name));
+                    std::println("key symbol={}", name);
+                }
                 if (signature != state.modifiers_signature) {
                     state.modifiers_signature = signature;
                     for (const auto& session : state.clients) {

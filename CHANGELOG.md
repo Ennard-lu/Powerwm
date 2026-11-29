@@ -126,6 +126,8 @@ pre-1.0 `0.x.y` convention.
 - Scene rendering binds one descriptor set per draw instead of a fixed texture array, and
   allocates up to 512 sets per frame, removing the fixed texture-slot limit and white
   fallback blocks.
+- Synchronized subsurfaces defer their committed buffers until the parent surface commits,
+  matching the wl_subsurface sync contract and avoiding torn decoration/content frames.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

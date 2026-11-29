@@ -114,6 +114,8 @@ resume worked, and all 1200 frames completed.
 | Debug terminal launch | pass, `POWERWM_TERMINAL_ON_START=1` spawned Alacritty + zsh which connected and committed |
 | Unlimited run | pass, no frame argument keeps running until Super+M |
 | Test timeout | pass, `POWERWM_TIMEOUT_SECONDS=3` exited cleanly after 3 s |
+| Injected shortcuts | pass, Super+Enter launched Alacritty; Super+M exited |
+| Key symbols | pass, injected a/s/d/Return map to a/s/d/Return |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |
 | Resident memory | pass, 21144 KB constant across 1500 GTK4 frames |

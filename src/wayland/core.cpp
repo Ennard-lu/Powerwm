@@ -575,10 +575,12 @@ auto subsurface_object::request_place_below(object_id sibling) -> result<void> {
 }
 
 auto subsurface_object::request_set_sync() -> result<void> {
+    sync = true;
     return {};
 }
 
 auto subsurface_object::request_set_desync() -> result<void> {
+    sync = false;
     return {};
 }
 
@@ -812,29 +814,14 @@ auto surface_object::request_commit() -> result<void> {
     buffer_transform = pending_buffer_transform;
     opaque_region = pending_opaque_region;
     input_region = pending_input_region;
-    surface_commit_event event{.surface = id, .buffer = buffer};
-    if (buffer != 0) {
-        const buffer_object* committed = core->buffer(buffer);
-        if (committed == nullptr) {
-            return std::unexpected(make_error(error_code::protocol, "surface buffer is unknown"));
+    if (core->synced_subsurface(id)) {
+        pending_sync_commit = true;
+    } else {
+        if (auto notified = core->notify_surface(*this); !notified) {
+            return std::unexpected(notified.error());
         }
-        std::span<const std::byte> committed_pixels;
-        if (!committed->is_dmabuf) {
-            auto pixels = core->buffer_pixels(buffer);
-            if (!pixels) {
-                return std::unexpected(pixels.error());
-            }
-            committed_pixels = *pixels;
-        }
-        event.width = committed->width;
-        event.height = committed->height;
-        event.stride = committed->stride;
-        event.format = committed->format;
-        event.pixels = committed_pixels;
-        if (committed->is_dmabuf) {
-            event.is_dmabuf = true;
-            event.fd = committed->dmabuf_fd.fd();
-            event.modifier = committed->modifier;
+        if (auto applied = core->apply_synced_children(id); !applied) {
+            return std::unexpected(applied.error());
         }
     }
     if (current_buffer != 0 && current_buffer != buffer) {
@@ -843,7 +830,6 @@ auto surface_object::request_commit() -> result<void> {
         }
     }
     current_buffer = buffer;
-    core->notify_commit(event);
     if ((buffer != 0) != mapped_outputs) {
         mapped_outputs = buffer != 0;
         if (auto sent = core->send_surface_output_state(id, mapped_outputs); !sent) {
@@ -1261,6 +1247,62 @@ auto core_protocol::subsurface(object_id surface) const noexcept -> const subsur
         }
     }
     return nullptr;
+}
+
+auto core_protocol::synced_subsurface(object_id surface) const noexcept -> bool {
+    for (const auto& object : subsurfaces_) {
+        if (object->surface == surface) {
+            return object->sync;
+        }
+    }
+    return false;
+}
+
+auto core_protocol::notify_surface(surface_object& surface) -> result<void> {
+    surface_commit_event event{.surface = surface.id, .buffer = surface.buffer};
+    if (surface.buffer != 0) {
+        const buffer_object* committed = buffer(surface.buffer);
+        if (committed == nullptr) {
+            return std::unexpected(make_error(error_code::protocol, "surface buffer is unknown"));
+        }
+        std::span<const std::byte> committed_pixels;
+        if (!committed->is_dmabuf) {
+            auto pixels = buffer_pixels(surface.buffer);
+            if (!pixels) {
+                return std::unexpected(pixels.error());
+            }
+            committed_pixels = *pixels;
+        }
+        event.width = committed->width;
+        event.height = committed->height;
+        event.stride = committed->stride;
+        event.format = committed->format;
+        event.pixels = committed_pixels;
+        if (committed->is_dmabuf) {
+            event.is_dmabuf = true;
+            event.fd = committed->dmabuf_fd.fd();
+            event.modifier = committed->modifier;
+        }
+    }
+    notify_commit(event);
+    return {};
+}
+
+auto core_protocol::apply_synced_children(object_id parent) -> result<void> {
+    for (const auto& child : subsurfaces_) {
+        if (child->parent != parent || !child->sync) {
+            continue;
+        }
+        surface_object* surface = this->surface(child->surface);
+        if (surface == nullptr || !surface->pending_sync_commit) {
+            continue;
+        }
+        surface->pending_sync_commit = false;
+        if (auto notified = notify_surface(*surface); !notified) {
+            return std::unexpected(notified.error());
+        }
+    }
+    return {};
 }
 
 auto core_protocol::subsurface_objects() const -> std::vector<const subsurface_object*> {
