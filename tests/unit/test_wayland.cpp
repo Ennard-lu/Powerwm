@@ -13,6 +13,7 @@
 #include <wayland/xml.hpp>
 
 #include <array>
+#include <background_effect_bindings.hpp>
 #include <chrono>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
@@ -34,11 +35,13 @@
 #include <session_management_bindings.hpp>
 #include <span>
 #include <string_view>
+#include <system_bell_bindings.hpp>
 #include <tablet_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <thread>
 #include <toplevel_drag_bindings.hpp>
 #include <toplevel_icon_bindings.hpp>
+#include <transient_seat_bindings.hpp>
 #include <tuple>
 #include <vector>
 #include <viewporter_bindings.hpp>
@@ -2360,6 +2363,34 @@ auto test_layer_shell() -> bool {
     return server.objects().find(6) == nullptr;
 }
 
+struct warp_probe {
+    object_id surface = 0;
+    object_id pointer = 0;
+    pwm::f64 x = 0.0;
+    pwm::f64 y = 0.0;
+    u32 serial = 0;
+};
+
+auto probe_warp(void* context, const wayland::pointer_warp_event& event) -> void {
+    auto& probe = *static_cast<warp_probe*>(context);
+    probe.surface = event.surface;
+    probe.pointer = event.pointer;
+    probe.x = event.x;
+    probe.y = event.y;
+    probe.serial = event.serial;
+}
+
+struct bell_probe {
+    object_id surface = 0;
+    u32 rings = 0;
+};
+
+auto probe_bell(void* context, object_id surface) -> void {
+    auto& probe = *static_cast<bell_probe*>(context);
+    probe.surface = surface;
+    ++probe.rings;
+}
+
 struct interaction_capture {
     object_id surface = 0;
     bool resize = false;
@@ -3985,6 +4016,156 @@ auto test_alpha_fifo_icon() -> bool {
     return icon_size == 1 && reported_size == 32 && icon_done == 1;
 }
 
+auto test_staging_effects() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-effects.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 transient_global = display.add_global("ext_transient_seat_manager_v1", 1);
+    const u32 background_global = display.add_global("ext_background_effect_manager_v1", 1);
+    const u32 warp_global = display.add_global("wp_pointer_warp_v1", 1);
+    const u32 bell_global = display.add_global("xdg_system_bell_v1", 1);
+
+    warp_probe warp;
+    bell_probe bell;
+    display.set_pointer_warp_callback(probe_warp, &warp);
+    display.set_bell_callback(probe_bell, &bell);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(transient_global, "ext_transient_seat_manager_v1", 1, 4);
+    bind_global(background_global, "ext_background_effect_manager_v1", 1, 5);
+    bind_global(warp_global, "wp_pointer_warp_v1", 1, 6);
+    bind_global(bell_global, "xdg_system_bell_v1", 1, 7);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_object(11));
+    static_cast<void>(requests.write_fixed(12.5));
+    static_cast<void>(requests.write_fixed(-3.25));
+    static_cast<void>(requests.write_u32(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 1));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(9) == nullptr || server.objects().find(12) == nullptr) {
+        return false;
+    }
+    if (display.blur_region(8) != 10) {
+        return false;
+    }
+    if (warp.surface != 8 || warp.pointer != 11 || warp.x != 12.5 || warp.y != -3.25 ||
+        warp.serial != 7) {
+        return false;
+    }
+    if (bell.surface != 8 || bell.rings != 1) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    u32 seat_global = 0;
+    std::string seat_interface;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 12 && header->opcode == 0) {
+            auto event = generated::ext_transient_seat_v1::event_ready::decode(reader);
+            if (!event) {
+                return false;
+            }
+            seat_global = std::get<0>(event->arguments);
+        } else if (header->object == 2 && header->opcode == 0) {
+            auto event = generated::wl_registry::event_global::decode(reader);
+            if (!event) {
+                return false;
+            }
+            if (std::get<1>(event->arguments) == "wl_seat") {
+                seat_global = std::get<0>(event->arguments);
+                seat_interface = std::get<1>(event->arguments);
+            }
+        }
+        offset += header->size;
+    }
+    if (seat_global == 0 || seat_interface != "wl_seat") {
+        return false;
+    }
+
+    wayland::protocol_writer bind_seat;
+    static_cast<void>(bind_seat.begin_message(2, 0));
+    static_cast<void>(bind_seat.write_u32(seat_global));
+    static_cast<void>(bind_seat.write_string("wl_seat"));
+    static_cast<void>(bind_seat.write_u32(1));
+    static_cast<void>(bind_seat.write_new_id(13));
+    static_cast<void>(bind_seat.end_message());
+    static_cast<void>(bind_seat.begin_message(12, 0));
+    static_cast<void>(bind_seat.end_message());
+    auto seat_sent = client.send(bind_seat.bytes(), bind_seat.fds());
+    if (!seat_sent || !server.receive_available() || !server.dispatch_available() ||
+        !server.flush()) {
+        return false;
+    }
+    return server.objects().find(13) != nullptr && server.objects().find(12) == nullptr;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -4187,6 +4368,10 @@ int main() {
     }
     if (!test_alpha_fifo_icon()) {
         std::println(stderr, "alpha/fifo/icon test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_staging_effects()) {
+        std::println(stderr, "staging effects test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

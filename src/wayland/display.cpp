@@ -125,6 +125,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("wp_alpha_modifier_v1", 1);
     add_global("wp_fifo_manager_v1", 1);
     add_global("xdg_toplevel_icon_manager_v1", 1);
+    add_global("ext_background_effect_manager_v1", 1);
+    add_global("wp_pointer_warp_v1", 1);
+    add_global("xdg_system_bell_v1", 1);
+    add_global("ext_transient_seat_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -686,8 +690,21 @@ auto display_service::workspace_active(object_id workspace) const -> std::option
     return core_.workspace_active(workspace);
 }
 
+auto display_service::set_pointer_warp_callback(pointer_warp_callback callback,
+                                                void* context) noexcept -> void {
+    core_.set_pointer_warp_callback(callback, context);
+}
+
+auto display_service::set_bell_callback(bell_callback callback, void* context) noexcept -> void {
+    core_.set_bell_callback(callback, context);
+}
+
 auto display_service::alpha_multiplier(object_id surface) const -> std::optional<u32> {
     return core_.alpha_multiplier(surface);
+}
+
+auto display_service::blur_region(object_id surface) const -> std::optional<object_id> {
+    return core_.blur_region(surface);
 }
 
 auto display_service::fifo_barrier(object_id surface) const

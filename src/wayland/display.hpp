@@ -279,7 +279,13 @@ class display_service {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
+
+    auto set_bell_callback(bell_callback callback, void* context) noexcept -> void;
+
     [[nodiscard]] auto alpha_multiplier(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto blur_region(object_id surface) const -> std::optional<object_id>;
 
     [[nodiscard]] auto fifo_barrier(object_id surface) const
         -> std::optional<std::pair<bool, bool>>;

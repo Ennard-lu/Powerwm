@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <alpha_modifier_bindings.hpp>
 #include <atomic>
+#include <background_effect_bindings.hpp>
 #include <chrono>
 #include <commit_timing_bindings.hpp>
 #include <content_type_bindings.hpp>
@@ -22,6 +23,7 @@
 #include <linux_dmabuf_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
 #include <pointer_gestures_bindings.hpp>
+#include <pointer_warp_bindings.hpp>
 #include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
@@ -29,11 +31,13 @@
 #include <session_management_bindings.hpp>
 #include <single_pixel_buffer_bindings.hpp>
 #include <string_view>
+#include <system_bell_bindings.hpp>
 #include <tablet_bindings.hpp>
 #include <tearing_control_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <toplevel_drag_bindings.hpp>
 #include <toplevel_icon_bindings.hpp>
+#include <transient_seat_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -649,6 +653,88 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
     generated::ext_session_lock_v1::event_locked event{};
     protocol_writer writer;
     if (auto encoded = generated::ext_session_lock_v1::event_locked::encode(writer, lock, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto background_effect_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto background_effect_surface_object::request_set_blur_region(object_id blur_region)
+    -> result<void> {
+    region = blur_region;
+    return {};
+}
+
+auto background_effect_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto background_effect_manager_object::request_get_background_effect(object_id effect,
+                                                                     object_id surface)
+    -> result<void> {
+    auto* object = core->store(core->background_effect_surfaces_,
+                               background_effect_surface_object{core, effect, surface});
+    return add_object<background_effect_surface_object,
+                      generated::ext_background_effect_surface_v1>(
+        core->service().connection_ref().objects(), effect, *object);
+}
+
+auto pointer_warp_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto pointer_warp_object::request_warp_pointer(object_id surface, object_id pointer, f64 x, f64 y,
+                                               u32 serial) -> result<void> {
+    if (core->pointer_warp_callback_ != nullptr) {
+        core->pointer_warp_callback_(
+            core->pointer_warp_context_,
+            {.surface = surface, .pointer = pointer, .x = x, .y = y, .serial = serial});
+    }
+    return {};
+}
+
+auto system_bell_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto system_bell_object::request_ring(object_id surface) -> result<void> {
+    if (core->bell_callback_ != nullptr) {
+        core->bell_callback_(core->bell_context_, surface);
+    }
+    return {};
+}
+
+auto transient_seat_object::request_destroy() -> result<void> {
+    if (global_name != 0) {
+        static_cast<void>(core->service().withdraw_global(global_name));
+    }
+    return core->service().destroy_object(id);
+}
+
+auto transient_seat_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto transient_seat_manager_object::request_create(object_id seat) -> result<void> {
+    const u32 global_name = core->service().add_global("wl_seat", 7);
+    auto* object =
+        core->store(core->transient_seats_, transient_seat_object{core, seat, global_name});
+    if (auto added = add_object<transient_seat_object, generated::ext_transient_seat_v1>(
+            core->service().connection_ref().objects(), seat, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    if (auto announced = core->service().announce_global(global_name); !announced) {
+        return announced;
+    }
+    generated::ext_transient_seat_v1::event_ready event{};
+    std::get<0>(event.arguments) = global_name;
+    protocol_writer writer;
+    if (auto encoded = generated::ext_transient_seat_v1::event_ready::encode(writer, seat, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
@@ -2560,6 +2646,40 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::ext_background_effect_manager_v1::name) {
+        auto* object =
+            store(background_effect_managers_, background_effect_manager_object{this, id});
+        if (auto added = add_object<background_effect_manager_object,
+                                    generated::ext_background_effect_manager_v1>(
+                service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        generated::ext_background_effect_manager_v1::event_capabilities caps{};
+        std::get<0>(caps.arguments) = 1U;
+        protocol_writer writer;
+        if (auto encoded = generated::ext_background_effect_manager_v1::event_capabilities::encode(
+                writer, id, caps);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    if (interface == generated::wp_pointer_warp_v1::name) {
+        auto* object = store(pointer_warps_, pointer_warp_object{this, id});
+        return add_object<pointer_warp_object, generated::wp_pointer_warp_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::xdg_system_bell_v1::name) {
+        auto* object = store(system_bells_, system_bell_object{this, id});
+        return add_object<system_bell_object, generated::xdg_system_bell_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_transient_seat_manager_v1::name) {
+        auto* object = store(transient_seat_managers_, transient_seat_manager_object{this, id});
+        return add_object<transient_seat_manager_object, generated::ext_transient_seat_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::wp_alpha_modifier_v1::name) {
         auto* object = store(alpha_modifiers_, alpha_modifier_object{this, id});
         return add_object<alpha_modifier_object, generated::wp_alpha_modifier_v1>(
@@ -3062,6 +3182,12 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(fifos_, id));
     static_cast<void>(discard_entry(toplevel_icon_managers_, id));
     static_cast<void>(discard_entry(toplevel_icons_, id));
+    static_cast<void>(discard_entry(background_effect_managers_, id));
+    static_cast<void>(discard_entry(background_effect_surfaces_, id));
+    static_cast<void>(discard_entry(pointer_warps_, id));
+    static_cast<void>(discard_entry(system_bells_, id));
+    static_cast<void>(discard_entry(transient_seat_managers_, id));
+    static_cast<void>(discard_entry(transient_seats_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3208,6 +3334,26 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::set_pointer_warp_callback(pointer_warp_callback callback,
+                                              void* context) noexcept -> void {
+    pointer_warp_callback_ = callback;
+    pointer_warp_context_ = context;
+}
+
+auto core_protocol::set_bell_callback(bell_callback callback, void* context) noexcept -> void {
+    bell_callback_ = callback;
+    bell_context_ = context;
+}
+
+auto core_protocol::blur_region(object_id surface) const -> std::optional<object_id> {
+    for (const auto& entry : background_effect_surfaces_) {
+        if (entry->surface == surface) {
+            return entry->region;
         }
     }
     return std::nullopt;

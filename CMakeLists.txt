@@ -636,6 +636,70 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-background-effect-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-background-effect-v1.xml"
+    COMMENT "Generating background_effect bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/pointer-warp-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/pointer-warp-v1.xml"
+    COMMENT "Generating pointer_warp bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xdg-system-bell-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xdg-system-bell-v1.xml"
+    COMMENT "Generating system_bell bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-transient-seat-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-transient-seat-v1.xml"
+    COMMENT "Generating transient_seat bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -684,6 +748,10 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/background_effect_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/pointer_warp_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/system_bell_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/transient_seat_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

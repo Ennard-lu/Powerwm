@@ -215,6 +215,7 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
+- [x] background-effect, pointer-warp, system-bell, and transient-seat objects;
 - [x] alpha-modifier, fifo, and xdg-toplevel-icon objects;
 - [x] xdg-toplevel-drag, content-type, and ext-workspace objects;
 - [x] xdg-dialog, foreign-toplevel-list, and session-management objects;

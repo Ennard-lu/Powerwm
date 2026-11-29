@@ -246,6 +246,16 @@ auto on_toplevel_interaction(void* context, const wayland::toplevel_interaction_
     };
 }
 
+auto on_pointer_warp(void* context, const wayland::pointer_warp_event& event) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    const pwm::u64 key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(event.surface);
+    if (auto bounds = session.compositor->scene->surface_bounds(key); bounds) {
+        session.compositor->cursor_x = static_cast<pwm::f64>(bounds->x) + event.x;
+        session.compositor->cursor_y = static_cast<pwm::f64>(bounds->y) + event.y;
+    }
+}
+
 auto on_cursor(void* context, const wayland::cursor_event& event) -> void {
     auto& session = *static_cast<client_session*>(context);
     if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
@@ -797,6 +807,7 @@ auto accept_client(compositor_state& state) -> void {
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
     session->display.set_toplevel_interaction_callback(on_toplevel_interaction, session.get());
+    session->display.set_pointer_warp_callback(on_pointer_warp, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());
     session->display.set_subsurface_position_callback(on_subsurface_position, session.get());
     session->display.set_defer_frame_callbacks(true);

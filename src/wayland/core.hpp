@@ -38,6 +38,17 @@ struct surface_commit_event {
 
 using surface_commit_callback = auto (*)(void* context, const surface_commit_event& event) -> void;
 
+struct pointer_warp_event {
+    object_id surface = 0;
+    object_id pointer = 0;
+    f64 x = 0.0;
+    f64 y = 0.0;
+    u32 serial = 0;
+};
+
+using pointer_warp_callback = auto (*)(void* context, const pointer_warp_event& event) -> void;
+using bell_callback = auto (*)(void* context, object_id surface) -> void;
+
 struct presentation_feedback_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -575,6 +586,58 @@ struct session_lock_manager_object {
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
+};
+
+struct background_effect_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    object_id region = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_blur_region(object_id blur_region) -> result<void>;
+};
+
+struct background_effect_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_background_effect(object_id effect, object_id surface)
+        -> result<void>;
+};
+
+struct pointer_warp_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_warp_pointer(object_id surface, object_id pointer, f64 x, f64 y,
+                                            u32 serial) -> result<void>;
+};
+
+struct system_bell_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_ring(object_id surface) -> result<void>;
+};
+
+struct transient_seat_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 global_name = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct transient_seat_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_create(object_id seat) -> result<void>;
 };
 
 struct alpha_modifier_surface_object {
@@ -1157,7 +1220,13 @@ class core_protocol {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
+
+    auto set_bell_callback(bell_callback callback, void* context) noexcept -> void;
+
     [[nodiscard]] auto alpha_multiplier(object_id surface) const -> std::optional<u32>;
+
+    [[nodiscard]] auto blur_region(object_id surface) const -> std::optional<object_id>;
 
     [[nodiscard]] auto fifo_barrier(object_id surface) const
         -> std::optional<std::pair<bool, bool>>;
@@ -1250,6 +1319,10 @@ class core_protocol {
     friend struct xdg_wm_dialog_object;
     friend struct content_type_manager_object;
     friend struct alpha_modifier_object;
+    friend struct background_effect_manager_object;
+    friend struct pointer_warp_object;
+    friend struct system_bell_object;
+    friend struct transient_seat_manager_object;
     friend struct fifo_manager_object;
     friend struct toplevel_icon_manager_object;
     friend struct toplevel_drag_manager_object;
@@ -1391,6 +1464,12 @@ class core_protocol {
     std::vector<std::unique_ptr<fifo_object>> fifos_;
     std::vector<std::unique_ptr<toplevel_icon_manager_object>> toplevel_icon_managers_;
     std::vector<std::unique_ptr<toplevel_icon_object>> toplevel_icons_;
+    std::vector<std::unique_ptr<background_effect_manager_object>> background_effect_managers_;
+    std::vector<std::unique_ptr<background_effect_surface_object>> background_effect_surfaces_;
+    std::vector<std::unique_ptr<pointer_warp_object>> pointer_warps_;
+    std::vector<std::unique_ptr<system_bell_object>> system_bells_;
+    std::vector<std::unique_ptr<transient_seat_manager_object>> transient_seat_managers_;
+    std::vector<std::unique_ptr<transient_seat_object>> transient_seats_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;
@@ -1408,6 +1487,10 @@ class core_protocol {
     u32 next_output_index_ = 0;
     surface_commit_callback commit_callback_ = nullptr;
     void* commit_context_ = nullptr;
+    pointer_warp_callback pointer_warp_callback_ = nullptr;
+    void* pointer_warp_context_ = nullptr;
+    bell_callback bell_callback_ = nullptr;
+    void* bell_context_ = nullptr;
     object_id next_server_id_ = 0xff000000;
     bool defer_frame_callbacks_ = false;
     std::vector<object_id> deferred_frame_callbacks_;
