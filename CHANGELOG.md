@@ -131,6 +131,9 @@ pre-1.0 `0.x.y` convention.
   fallback blocks.
 - Synchronized subsurfaces defer their committed buffers until the parent surface commits,
   matching the wl_subsurface sync contract and avoiding torn decoration/content frames.
+- Reused object IDs replace stale stored objects immediately, and wl_buffer releases are
+  deferred until the presenting page flip, preventing decoration buffers from being
+  overwritten while still displayed.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

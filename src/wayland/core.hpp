@@ -469,6 +469,7 @@ struct surface_object {
     std::vector<object_id> pending_frame_callbacks;
     bool mapped_outputs = false;
     bool pending_sync_commit = false;
+    std::vector<object_id> buffers_to_release;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_attach(object_id buffer, i32 x, i32 y) -> result<void>;
@@ -539,6 +540,8 @@ class core_protocol {
     [[nodiscard]] auto queue_frame_callback(object_id callback) -> result<bool>;
     [[nodiscard]] auto flush_frame_callbacks() -> result<void>;
     [[nodiscard]] auto send_buffer_release(object_id buffer) -> result<void>;
+    [[nodiscard]] auto flush_buffer_releases() -> result<void>;
+    auto forget_buffer(object_id buffer) noexcept -> void;
     [[nodiscard]] auto send_surface_output_state(object_id surface, bool enter) -> result<void>;
 
     auto configure_output(u32 width, u32 height, u32 refresh_hz) noexcept -> void;
@@ -624,6 +627,10 @@ class core_protocol {
 
     template <typename T>
     auto store(std::vector<std::unique_ptr<T>>& objects, T object) -> T* {
+        const object_id reused = object.id;
+        std::erase_if(objects, [reused](const std::unique_ptr<T>& existing) {
+            return existing->id == reused;
+        });
         auto held = std::make_unique<T>(std::move(object));
         T* pointer = held.get();
         objects.push_back(std::move(held));

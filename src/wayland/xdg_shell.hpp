@@ -152,6 +152,10 @@ class xdg_shell_protocol {
 
     template <typename T>
     auto store(std::vector<std::unique_ptr<T>>& objects, T object) -> T* {
+        const object_id reused = object.id;
+        std::erase_if(objects, [reused](const std::unique_ptr<T>& existing) {
+            return existing->id == reused;
+        });
         auto held = std::make_unique<T>(std::move(object));
         T* pointer = held.get();
         objects.push_back(std::move(held));

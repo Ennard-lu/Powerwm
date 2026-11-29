@@ -247,6 +247,8 @@ class display_service {
 
     [[nodiscard]] auto flush_frame_callbacks() -> result<void>;
 
+    [[nodiscard]] auto flush_buffer_releases() -> result<void>;
+
     [[nodiscard]] auto viewport_destination(object_id surface) const -> std::optional<base::recti>;
 
     [[nodiscard]] auto surface_buffer_scale(object_id surface) const noexcept -> i32;

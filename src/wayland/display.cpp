@@ -596,6 +596,10 @@ auto display_service::flush_frame_callbacks() -> result<void> {
     return core_.flush_frame_callbacks();
 }
 
+auto display_service::flush_buffer_releases() -> result<void> {
+    return core_.flush_buffer_releases();
+}
+
 auto display_service::viewport_destination(object_id surface) const -> std::optional<base::recti> {
     return core_.viewport_destination(surface);
 }

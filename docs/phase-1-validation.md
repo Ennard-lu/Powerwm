@@ -115,6 +115,7 @@ resume worked, and all 1200 frames completed.
 | Unlimited run | pass, no frame argument keeps running until Super+M |
 | Test timeout | pass, `POWERWM_TIMEOUT_SECONDS=3` exited cleanly after 3 s |
 | Injected shortcuts | pass, Super+Enter launched Alacritty; Super+M exited |
+| Object ID reuse | pass, buffers recreated with the same IDs no longer reuse stale metadata |
 | Key symbols | pass, injected a/s/d/Return map to a/s/d/Return |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |

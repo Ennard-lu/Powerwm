@@ -721,6 +721,7 @@ auto region_object::request_destroy() -> result<void> {
 }
 
 auto buffer_object::request_destroy() -> result<void> {
+    core->forget_buffer(id);
     if (server_created) {
         core->service().connection_ref().objects().remove(id);
         core->service().queue_discard(id);
@@ -825,8 +826,9 @@ auto surface_object::request_commit() -> result<void> {
         }
     }
     if (current_buffer != 0 && current_buffer != buffer) {
-        if (auto released = core->send_buffer_release(current_buffer); !released) {
-            return std::unexpected(released.error());
+        if (std::find(buffers_to_release.begin(), buffers_to_release.end(), current_buffer) ==
+            buffers_to_release.end()) {
+            buffers_to_release.push_back(current_buffer);
         }
     }
     current_buffer = buffer;
@@ -1082,6 +1084,24 @@ auto core_protocol::create_pool(object_id id, handle_t fd, i32 size) -> result<v
         store(pools_, shm_pool_object{this, id, std::move(owned), size, std::move(*mapping)});
     return add_object<shm_pool_object, generated::wl_shm_pool>(service_->connection_ref().objects(),
                                                                id, *object);
+}
+
+auto core_protocol::forget_buffer(object_id buffer) noexcept -> void {
+    for (const auto& surface : surfaces_) {
+        std::erase(surface->buffers_to_release, buffer);
+    }
+}
+
+auto core_protocol::flush_buffer_releases() -> result<void> {
+    for (const auto& surface : surfaces_) {
+        for (const object_id buffer : surface->buffers_to_release) {
+            if (auto released = send_buffer_release(buffer); !released) {
+                return std::unexpected(released.error());
+            }
+        }
+        surface->buffers_to_release.clear();
+    }
+    return {};
 }
 
 auto core_protocol::send_surface_output_state(object_id surface, bool enter) -> result<void> {

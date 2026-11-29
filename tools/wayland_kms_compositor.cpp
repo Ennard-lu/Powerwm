@@ -33,11 +33,13 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <linux/dma-buf.h>
 #include <optional>
 #include <print>
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <system_error>
 #include <utility>
@@ -157,6 +159,8 @@ struct compositor_state {
     std::optional<drag_source> drag;
     std::string socket_path;
     std::string screenshot_path;
+    bool screenshot_sequence = false;
+    pwm::u32 screenshot_counter = 0;
     std::string keyboard_keymap;
     xkb_context* xkb_context_ = nullptr;
     xkb_keymap* xkb_keymap_ = nullptr;
@@ -252,6 +256,12 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
     }
     for (const auto& child : session.display.all_subsurfaces()) {
         place_subsurface(session, child.surface, child.parent, child.x, child.y);
+    }
+    if (std::getenv("POWERWM_DEBUG_BOUNDS") != nullptr) {
+        if (const auto bounds = session.compositor->scene->surface_bounds(key); bounds) {
+            std::println("bounds surface={} x={} y={} w={} h={}", commit.surface, bounds->x,
+                         bounds->y, bounds->width, bounds->height);
+        }
     }
     if (!layer || layer->keyboard_interactive) {
         static_cast<void>(session.display.send_keyboard_enter(commit.surface));
@@ -743,19 +753,28 @@ auto close_input_device(void* context, pwm::handle_t fd) -> void {
     }
 }
 
-auto dump_frame(const compositor_state& state) -> void {
+auto dump_frame(compositor_state& state) -> void {
     if (state.screenshot_path.empty() || state.output_runtimes.empty()) {
         return;
     }
     const output_runtime& runtime = *state.output_runtimes.front();
     const vk::dma_buf_image& image = runtime.images[runtime.last_presented].value();
     const pwm::usize size = static_cast<pwm::usize>(image.pitch_bytes()) * image.height_px();
+    dma_buf_sync sync{};
+    sync.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+    static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
     void* mapping = ::mmap(nullptr, size, PROT_READ, MAP_SHARED, image.fd(), 0);
     if (mapping == MAP_FAILED) {
         std::println(stderr, "screenshot mmap failed");
         return;
     }
-    std::ofstream file{state.screenshot_path, std::ios::binary};
+    std::string path = state.screenshot_path;
+    if (state.screenshot_sequence) {
+        const auto dot = path.find_last_of('.');
+        const std::string suffix = "-" + std::to_string(state.screenshot_counter++);
+        path.insert(dot == std::string::npos ? path.size() : dot, suffix);
+    }
+    std::ofstream file{path, std::ios::binary};
     if (!file) {
         ::munmap(mapping, size);
         std::println(stderr, "screenshot open failed");
@@ -775,7 +794,9 @@ auto dump_frame(const compositor_state& state) -> void {
         file.write(row.data(), static_cast<std::streamsize>(row.size()));
     }
     ::munmap(mapping, size);
-    std::println("screenshot written to {}", state.screenshot_path);
+    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+    static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
+    std::println("screenshot written to {}", path);
 }
 
 auto launch_terminal(const compositor_state& state) -> void {
@@ -1265,6 +1286,7 @@ auto flush_frame_callbacks(compositor_state& state) -> void {
             continue;
         }
         static_cast<void>(session->display.flush_frame_callbacks());
+        static_cast<void>(session->display.flush_buffer_releases());
         static_cast<void>(session->connection.flush());
     }
 }
@@ -1735,6 +1757,7 @@ int main(int argc, char** argv) {
     }
     if (const char* shot = std::getenv("POWERWM_SCREENSHOT_PATH"); shot != nullptr) {
         state.screenshot_path = shot;
+        state.screenshot_sequence = std::getenv("POWERWM_SCREENSHOT_SEQUENCE") != nullptr;
     }
     if (const char* raw_timeout = std::getenv("POWERWM_TIMEOUT_SECONDS"); raw_timeout != nullptr) {
         pwm::u32 seconds = 0;
