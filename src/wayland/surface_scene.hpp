@@ -37,6 +37,8 @@ class surface_scene {
 
     auto move_cursor(f64 x, f64 y) noexcept -> void;
 
+    auto hide_surface(u64 surface_key) noexcept -> void;
+
     auto hide_cursor() noexcept -> void;
 
     [[nodiscard]] auto scene_graph() noexcept -> scene::scene&;

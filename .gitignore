@@ -40,6 +40,7 @@ perf.data*
 .DS_Store
 Thumbs.db
 
+nohup.out
 .env
 .env.local
 

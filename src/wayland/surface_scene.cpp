@@ -24,7 +24,30 @@ surface_scene::surface_scene(const vulkanpp::device& device, u32 output_width,
     cursor_node_ = scene::node{0xFFFF'FFFFULL};
     cursor_texture_id_ = next_texture_id_++;
     cursor_node_.set_texture(cursor_texture_id_);
-    cursor_node_.set_visible(false);
+    constexpr u32 cursor_size = 20;
+    std::vector<std::byte> arrow(static_cast<usize>(cursor_size) * cursor_size * 4, std::byte{0});
+    for (u32 y = 0; y < cursor_size; ++y) {
+        const u32 width = std::min<u32>(y + 1, 11);
+        for (u32 x = 0; x < width; ++x) {
+            const bool outline = x == 0 || x + 1 == width || y == 0;
+            const usize index = (static_cast<usize>(y) * cursor_size + x) * 4;
+            arrow[index] = std::byte{0xFF};
+            arrow[index + 1] = std::byte{0xFF};
+            arrow[index + 2] = std::byte{0xFF};
+            arrow[index + 3] = std::byte{0xFF};
+            if (outline) {
+                arrow[index] = std::byte{0x20};
+                arrow[index + 1] = std::byte{0x20};
+                arrow[index + 2] = std::byte{0x20};
+            }
+        }
+    }
+    auto default_cursor = vulkanpp::create_texture(*device_, cursor_size, cursor_size, arrow);
+    if (default_cursor) {
+        cursor_texture_ = std::make_unique<vulkanpp::texture>(std::move(*default_cursor));
+        cursor_node_.set_visible(true);
+        rebuild_bindings();
+    }
     graph_.root().add_child(cursor_node_);
 }
 
@@ -264,6 +287,16 @@ auto surface_scene::move_cursor(f64 x, f64 y) noexcept -> void {
     auto transaction = graph_.begin();
     transaction.move(cursor_node_, bounds);
     graph_.add_damage(transaction.commit());
+    graph_.add_damage(old_bounds);
+}
+
+auto surface_scene::hide_surface(u64 surface_key) noexcept -> void {
+    surface_entry* entry = find_surface(surface_key);
+    if (entry == nullptr || !entry->node.visible()) {
+        return;
+    }
+    const base::recti old_bounds = entry->node.bounds();
+    entry->node.set_visible(false);
     graph_.add_damage(old_bounds);
 }
 

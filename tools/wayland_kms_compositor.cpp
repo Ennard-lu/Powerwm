@@ -223,9 +223,17 @@ auto on_presentation_feedback(void* context, const wayland::presentation_feedbac
 
 auto on_cursor(void* context, const wayland::cursor_event& event) -> void {
     auto& session = *static_cast<client_session*>(context);
+    if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+        std::println("set_cursor surface={} hotspot=({},{})", event.surface, event.hotspot_x,
+                     event.hotspot_y);
+    }
     if (event.surface == 0) {
         session.compositor->scene->hide_cursor();
+        return;
     }
+    const auto cursor_key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(event.surface);
+    session.compositor->scene->hide_surface(cursor_key);
 }
 
 auto on_client_commit(void* context, const wayland::surface_commit_event& commit) -> void {
@@ -233,6 +241,10 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
     pwm::i32 hotspot_x = 0;
     pwm::i32 hotspot_y = 0;
     if (session.display.cursor_hotspot(commit.surface, hotspot_x, hotspot_y)) {
+        if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+            std::println("cursor commit surface={} {}x{} dmabuf={}", commit.surface, commit.width,
+                         commit.height, commit.is_dmabuf);
+        }
         if (auto applied = session.compositor->scene->set_cursor(commit, hotspot_x, hotspot_y);
             !applied) {
             std::println(stderr, "cursor commit error: {}", applied.error().message);
@@ -1806,6 +1818,8 @@ int main(int argc, char** argv) {
 
     wayland::surface_scene surface_scene{graphics.device.value(), output.mode.width_px(),
                                          output.mode.height_px()};
+    surface_scene.move_cursor(static_cast<pwm::f64>(output.mode.width_px()) / 2.0,
+                              static_cast<pwm::f64>(output.mode.height_px()) / 2.0);
     auto listener = pwm::raii{require_value(transport::listener::create(socket_path))};
     auto timer = pwm::raii{require_value(event::timer_fd::create())};
 
