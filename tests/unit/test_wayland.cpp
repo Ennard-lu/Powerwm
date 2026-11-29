@@ -28,6 +28,8 @@
 #include <relative_pointer_bindings.hpp>
 #include <span>
 #include <string_view>
+#include <tablet_bindings.hpp>
+#include <text_input_bindings.hpp>
 #include <thread>
 #include <tuple>
 #include <vector>
@@ -3323,6 +3325,12 @@ auto test_desktop_protocols() -> bool {
     pwm::u32 relative = 0;
     pwm::u32 text_enter = 0;
     pwm::u32 text_done = 0;
+    pwm::u32 tablet_added = 0;
+    pwm::u32 tool_added = 0;
+    pwm::u32 pad_added = 0;
+    object_id tablet_id = 0;
+    object_id tool_id = 0;
+    object_id pad_id = 0;
     pwm::usize offset = 0;
     while (offset + sizeof(wayland::message_header) <= input.size()) {
         auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
@@ -3339,6 +3347,27 @@ auto test_desktop_protocols() -> bool {
             ++locked;
         } else if (header->object == 13 && header->opcode == 0) {
             ++confined;
+        } else if (header->object == 16 && header->opcode == 0) {
+            auto event = generated::zwp_tablet_seat_v2::event_tablet_added::decode(reader);
+            if (!event) {
+                return false;
+            }
+            tablet_id = std::get<0>(event->arguments);
+            ++tablet_added;
+        } else if (header->object == 16 && header->opcode == 1) {
+            auto event = generated::zwp_tablet_seat_v2::event_tool_added::decode(reader);
+            if (!event) {
+                return false;
+            }
+            tool_id = std::get<0>(event->arguments);
+            ++tool_added;
+        } else if (header->object == 16 && header->opcode == 2) {
+            auto event = generated::zwp_tablet_seat_v2::event_pad_added::decode(reader);
+            if (!event) {
+                return false;
+            }
+            pad_id = std::get<0>(event->arguments);
+            ++pad_added;
         } else if (header->object == 17 && header->opcode == 0) {
             ++text_enter;
         } else if (header->object == 17 && header->opcode == 5) {
