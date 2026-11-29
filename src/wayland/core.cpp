@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
+#include <input_method_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
@@ -17,7 +18,6 @@
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
 #include <string_view>
-#include <input_method_bindings.hpp>
 #include <tablet_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <tuple>
@@ -403,7 +403,7 @@ auto input_method_context_object::request_commit_string(u32 serial, std::string_
 }
 
 auto input_method_context_object::request_preedit_string(u32 serial, std::string_view text,
-                                                        std::string_view commit) -> result<void> {
+                                                         std::string_view commit) -> result<void> {
     static_cast<void>(serial);
     static_cast<void>(commit);
     return core->send_text_input_preedit(text);
@@ -415,7 +415,8 @@ auto input_method_context_object::request_delete_surrounding_text(i32 before, u3
 }
 
 auto input_panel_manager_object::request_get_input_panel_surface(object_id panel_surface,
-                                                                object_id surface) -> result<void> {
+                                                                 object_id surface)
+    -> result<void> {
     static_cast<void>(panel_surface);
     static_cast<void>(surface);
     return {};
@@ -560,11 +561,10 @@ auto core_protocol::activate_input_methods(object_id surface) -> result<void> {
             continue;
         }
         const object_id context = next_server_id_++;
-        auto* object =
-            store(input_method_contexts_, input_method_context_object{this, context});
-        if (auto added = add_object<input_method_context_object,
-                                    generated::zwp_input_method_context_v1>(
-                service_->connection_ref().objects(), context, *object, true);
+        auto* object = store(input_method_contexts_, input_method_context_object{this, context});
+        if (auto added =
+                add_object<input_method_context_object, generated::zwp_input_method_context_v1>(
+                    service_->connection_ref().objects(), context, *object, true);
             !added) {
             return std::unexpected(added.error());
         }
@@ -592,8 +592,8 @@ auto core_protocol::send_text_input_commit(std::string_view text) -> result<void
         generated::zwp_text_input_v3::event_commit_string commit{};
         std::get<0>(commit.arguments) = text;
         protocol_writer writer;
-        if (auto encoded =
-                generated::zwp_text_input_v3::event_commit_string::encode(writer, input->id, commit);
+        if (auto encoded = generated::zwp_text_input_v3::event_commit_string::encode(
+                writer, input->id, commit);
             !encoded) {
             return std::unexpected(encoded.error());
         }
@@ -624,8 +624,8 @@ auto core_protocol::send_text_input_preedit(std::string_view text) -> result<voi
         std::get<1>(preedit.arguments) = static_cast<i32>(text.size());
         std::get<2>(preedit.arguments) = static_cast<i32>(text.size());
         protocol_writer writer;
-        if (auto encoded =
-                generated::zwp_text_input_v3::event_preedit_string::encode(writer, input->id, preedit);
+        if (auto encoded = generated::zwp_text_input_v3::event_preedit_string::encode(
+                writer, input->id, preedit);
             !encoded) {
             return std::unexpected(encoded.error());
         }
@@ -655,9 +655,8 @@ auto core_protocol::send_text_input_delete(i32 before, u32 after) -> result<void
         std::get<0>(event.arguments) = static_cast<u32>(before);
         std::get<1>(event.arguments) = after;
         protocol_writer writer;
-        if (auto encoded =
-                generated::zwp_text_input_v3::event_delete_surrounding_text::encode(
-                    writer, input->id, event);
+        if (auto encoded = generated::zwp_text_input_v3::event_delete_surrounding_text::encode(
+                writer, input->id, event);
             !encoded) {
             return std::unexpected(encoded.error());
         }
