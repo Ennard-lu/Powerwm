@@ -133,6 +133,8 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("xdg_toplevel_tag_manager_v1", 1);
     add_global("xwayland_shell_v1", 1);
     add_global("zwp_input_timestamps_manager_v1", 1);
+    add_global("wp_security_context_manager_v1", 1);
+    add_global("wp_drm_lease_device_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -731,6 +733,15 @@ auto display_service::toplevel_description(object_id toplevel) const -> std::opt
 auto display_service::xwayland_serial(object_id surface) const
     -> std::optional<std::pair<u32, u32>> {
     return core_.xwayland_serial(surface);
+}
+
+auto display_service::security_context_committed(object_id context) const -> std::optional<bool> {
+    return core_.security_context_committed(context);
+}
+
+auto display_service::security_context_app_id(object_id context) const
+    -> std::optional<std::string> {
+    return core_.security_context_app_id(context);
 }
 
 auto display_service::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)

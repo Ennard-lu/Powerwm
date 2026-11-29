@@ -588,6 +588,58 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct security_context_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    platform::wayland::file_descriptor listen_fd;
+    platform::wayland::file_descriptor close_fd;
+    std::string sandbox_engine;
+    std::string app_id;
+    std::string instance_id;
+    bool committed = false;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_sandbox_engine(std::string_view engine) -> result<void>;
+    [[nodiscard]] auto request_set_app_id(std::string_view value) -> result<void>;
+    [[nodiscard]] auto request_set_instance_id(std::string_view value) -> result<void>;
+    [[nodiscard]] auto request_commit() -> result<void>;
+};
+
+struct security_context_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_create_listener(object_id context, handle_t listen_fd,
+                                               handle_t close_fd) -> result<void>;
+};
+
+struct drm_lease_request_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    std::vector<object_id> connectors;
+
+    [[nodiscard]] auto request_request_connector(object_id connector) -> result<void>;
+    [[nodiscard]] auto request_submit(object_id lease) -> result<void>;
+};
+
+struct drm_lease_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    platform::wayland::file_descriptor lease_fd;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct drm_lease_device_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    platform::wayland::file_descriptor drm_fd;
+
+    [[nodiscard]] auto request_create_lease_request(object_id request) -> result<void>;
+    [[nodiscard]] auto request_release() -> result<void>;
+};
+
 struct color_representation_surface_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1318,6 +1370,11 @@ class core_protocol {
     [[nodiscard]] auto xwayland_serial(object_id surface) const
         -> std::optional<std::pair<u32, u32>>;
 
+    [[nodiscard]] auto security_context_committed(object_id context) const -> std::optional<bool>;
+
+    [[nodiscard]] auto security_context_app_id(object_id context) const
+        -> std::optional<std::string>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 
@@ -1414,6 +1471,9 @@ class core_protocol {
     friend struct alpha_modifier_object;
     friend struct background_effect_manager_object;
     friend struct color_representation_manager_object;
+    friend struct security_context_manager_object;
+    friend struct drm_lease_device_object;
+    friend struct drm_lease_request_object;
     friend struct toplevel_tag_manager_object;
     friend struct xwayland_shell_object;
     friend struct input_timestamps_manager_object;
@@ -1576,6 +1636,11 @@ class core_protocol {
     std::vector<std::unique_ptr<xwayland_surface_object>> xwayland_surfaces_;
     std::vector<std::unique_ptr<input_timestamps_manager_object>> input_timestamps_managers_;
     std::vector<std::unique_ptr<input_timestamps_object>> input_timestamps_;
+    std::vector<std::unique_ptr<security_context_manager_object>> security_context_managers_;
+    std::vector<std::unique_ptr<security_context_object>> security_contexts_;
+    std::vector<std::unique_ptr<drm_lease_device_object>> drm_lease_devices_;
+    std::vector<std::unique_ptr<drm_lease_request_object>> drm_lease_requests_;
+    std::vector<std::unique_ptr<drm_lease_object>> drm_leases_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

@@ -18,6 +18,7 @@
 #include <color_representation_bindings.hpp>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
+#include <drm_lease_bindings.hpp>
 #include <filesystem>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
@@ -33,6 +34,7 @@
 #include <primary_selection_bindings.hpp>
 #include <print>
 #include <relative_pointer_bindings.hpp>
+#include <security_context_bindings.hpp>
 #include <session_lock_bindings.hpp>
 #include <session_management_bindings.hpp>
 #include <span>
@@ -4322,6 +4324,111 @@ auto test_misc_protocols() -> bool {
            timestamp_events == 1 && ts_hi == 1 && ts_lo == 2 && ts_ns == 3;
 }
 
+auto test_security_and_lease() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-security.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 security_global = display.add_global("wp_security_context_manager_v1", 1);
+    const u32 lease_global = display.add_global("wp_drm_lease_device_v1", 1);
+
+    auto pipe_result = transport::create_pipe();
+    if (!pipe_result) {
+        return false;
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(security_global, "wp_security_context_manager_v1", 1, 3);
+    bind_global(lease_global, "wp_drm_lease_device_v1", 1, 4);
+    static_cast<void>(requests.begin_message(3, 1));
+    static_cast<void>(requests.write_new_id(5));
+    static_cast<void>(requests.write_fd(pipe_result->read.fd()));
+    static_cast<void>(requests.write_fd(pipe_result->write.fd()));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_string("powerwm-test"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 2));
+    static_cast<void>(requests.write_string("demo"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 4));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(5) == nullptr || server.objects().find(6) == nullptr ||
+        server.objects().find(7) == nullptr) {
+        return false;
+    }
+    if (display.security_context_committed(5) != true ||
+        display.security_context_app_id(5) != "demo") {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 drm_fd_events = 0;
+    pwm::u32 device_done = 0;
+    pwm::u32 lease_fd_events = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 4 && header->opcode == 0) {
+            ++drm_fd_events;
+        } else if (header->object == 4 && header->opcode == 2) {
+            ++device_done;
+        } else if (header->object == 7 && header->opcode == 0) {
+            ++lease_fd_events;
+        }
+        offset += header->size;
+    }
+    return drm_fd_events == 1 && device_done == 1 && lease_fd_events == 1 && fds.size() >= 2;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -4532,6 +4639,10 @@ int main() {
     }
     if (!test_misc_protocols()) {
         std::println(stderr, "misc protocol test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_security_and_lease()) {
+        std::println(stderr, "security and lease test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

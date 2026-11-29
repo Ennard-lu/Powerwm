@@ -13,6 +13,7 @@
 #include <content_type_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
+#include <drm_lease_bindings.hpp>
 #include <fifo_bindings.hpp>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
@@ -29,6 +30,7 @@
 #include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
+#include <security_context_bindings.hpp>
 #include <session_lock_bindings.hpp>
 #include <session_management_bindings.hpp>
 #include <single_pixel_buffer_bindings.hpp>
@@ -661,6 +663,88 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto security_context_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto security_context_object::request_set_sandbox_engine(std::string_view engine) -> result<void> {
+    sandbox_engine = engine;
+    return {};
+}
+
+auto security_context_object::request_set_app_id(std::string_view value) -> result<void> {
+    app_id = value;
+    return {};
+}
+
+auto security_context_object::request_set_instance_id(std::string_view value) -> result<void> {
+    instance_id = value;
+    return {};
+}
+
+auto security_context_object::request_commit() -> result<void> {
+    committed = true;
+    return {};
+}
+
+auto security_context_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto security_context_manager_object::request_create_listener(object_id context, handle_t listen_fd,
+                                                              handle_t close_fd) -> result<void> {
+    auto* object = core->store(
+        core->security_contexts_,
+        security_context_object{core, context, platform::wayland::file_descriptor::adopt(listen_fd),
+                                platform::wayland::file_descriptor::adopt(close_fd)});
+    return add_object<security_context_object, generated::wp_security_context_v1>(
+        core->service().connection_ref().objects(), context, *object);
+}
+
+auto drm_lease_request_object::request_request_connector(object_id connector) -> result<void> {
+    connectors.push_back(connector);
+    return {};
+}
+
+auto drm_lease_request_object::request_submit(object_id lease) -> result<void> {
+    auto* object = core->store(core->drm_leases_, drm_lease_object{core, lease});
+    if (auto added = add_object<drm_lease_object, generated::wp_drm_lease_v1>(
+            core->service().connection_ref().objects(), lease, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    auto pipe_result = platform::wayland::create_pipe();
+    if (!pipe_result) {
+        return std::unexpected(pipe_result.error());
+    }
+    generated::wp_drm_lease_v1::event_lease_fd event{};
+    std::get<0>(event.arguments) = pipe_result->read.fd();
+    protocol_writer writer;
+    if (auto encoded = generated::wp_drm_lease_v1::event_lease_fd::encode(writer, lease, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    object->lease_fd = std::move(pipe_result->read);
+    return {};
+}
+
+auto drm_lease_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto drm_lease_device_object::request_create_lease_request(object_id request) -> result<void> {
+    auto* object = core->store(core->drm_lease_requests_, drm_lease_request_object{core, request});
+    return add_object<drm_lease_request_object, generated::wp_drm_lease_request_v1>(
+        core->service().connection_ref().objects(), request, *object);
+}
+
+auto drm_lease_device_object::request_release() -> result<void> {
+    return core->service().destroy_object(id);
 }
 
 auto color_representation_surface_object::request_destroy() -> result<void> {
@@ -2760,6 +2844,44 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_security_context_manager_v1::name) {
+        auto* object = store(security_context_managers_, security_context_manager_object{this, id});
+        return add_object<security_context_manager_object,
+                          generated::wp_security_context_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_drm_lease_device_v1::name) {
+        auto* object = store(drm_lease_devices_, drm_lease_device_object{this, id});
+        if (auto added = add_object<drm_lease_device_object, generated::wp_drm_lease_device_v1>(
+                service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        auto pipe_result = platform::wayland::create_pipe();
+        if (!pipe_result) {
+            return std::unexpected(pipe_result.error());
+        }
+        generated::wp_drm_lease_device_v1::event_drm_fd fd_event{};
+        std::get<0>(fd_event.arguments) = pipe_result->read.fd();
+        protocol_writer fd_writer;
+        if (auto encoded =
+                generated::wp_drm_lease_device_v1::event_drm_fd::encode(fd_writer, id, fd_event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(fd_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        object->drm_fd = std::move(pipe_result->read);
+        generated::wp_drm_lease_device_v1::event_done done{};
+        protocol_writer done_writer;
+        if (auto encoded =
+                generated::wp_drm_lease_device_v1::event_done::encode(done_writer, id, done);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(done_writer);
+    }
     if (interface == generated::wp_color_representation_manager_v1::name) {
         auto* object =
             store(color_representation_managers_, color_representation_manager_object{this, id});
@@ -3368,6 +3490,11 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(xwayland_surfaces_, id));
     static_cast<void>(discard_entry(input_timestamps_managers_, id));
     static_cast<void>(discard_entry(input_timestamps_, id));
+    static_cast<void>(discard_entry(security_context_managers_, id));
+    static_cast<void>(discard_entry(security_contexts_, id));
+    static_cast<void>(discard_entry(drm_lease_devices_, id));
+    static_cast<void>(discard_entry(drm_lease_requests_, id));
+    static_cast<void>(discard_entry(drm_leases_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3514,6 +3641,24 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::security_context_committed(object_id context) const -> std::optional<bool> {
+    for (const auto& entry : security_contexts_) {
+        if (entry->id == context) {
+            return entry->committed;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::security_context_app_id(object_id context) const -> std::optional<std::string> {
+    for (const auto& entry : security_contexts_) {
+        if (entry->id == context) {
+            return entry->app_id;
         }
     }
     return std::nullopt;

@@ -299,6 +299,11 @@ class display_service {
     [[nodiscard]] auto xwayland_serial(object_id surface) const
         -> std::optional<std::pair<u32, u32>>;
 
+    [[nodiscard]] auto security_context_committed(object_id context) const -> std::optional<bool>;
+
+    [[nodiscard]] auto security_context_app_id(object_id context) const
+        -> std::optional<std::string>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 
