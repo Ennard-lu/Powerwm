@@ -37,10 +37,12 @@
 #include <tablet_bindings.hpp>
 #include <text_input_bindings.hpp>
 #include <thread>
+#include <toplevel_drag_bindings.hpp>
 #include <tuple>
 #include <vector>
 #include <viewporter_bindings.hpp>
 #include <wayland_bindings.hpp>
+#include <workspace_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
 #include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
@@ -3665,6 +3667,190 @@ auto test_staging_extensions() -> bool {
            created_id == "powerwm-session-13" && restored == 1;
 }
 
+auto test_workspace_and_drag() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-workspace.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 xdg_global = display.add_global("xdg_wm_base", 1);
+    const u32 content_global = display.add_global("wp_content_type_manager_v1", 1);
+    const u32 drag_global = display.add_global("xdg_toplevel_drag_manager_v1", 1);
+    const u32 workspace_global = display.add_global("ext_workspace_manager_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(xdg_global, "xdg_wm_base", 1, 4);
+    bind_global(content_global, "wp_content_type_manager_v1", 1, 5);
+    bind_global(drag_global, "xdg_toplevel_drag_manager_v1", 1, 6);
+    bind_global(workspace_global, "ext_workspace_manager_v1", 1, 7);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 2));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(11, 1));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(12, 1));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_i32(7));
+    static_cast<void>(requests.write_i32(-3));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(11) == nullptr || server.objects().find(12) == nullptr) {
+        return false;
+    }
+    if (display.content_type(11) != 2) {
+        return false;
+    }
+    const auto attachment = display.toplevel_drag_attachment(12, 8);
+    if (!attachment || attachment->first != 7 || attachment->second != -3) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    object_id group_id = 0;
+    object_id workspace_id = 0;
+    pwm::u32 done_count = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 7 && header->opcode == 0) {
+            auto event = generated::ext_workspace_manager_v1::event_workspace_group::decode(reader);
+            if (!event) {
+                return false;
+            }
+            group_id = std::get<0>(event->arguments);
+        } else if (header->object == 7 && header->opcode == 1) {
+            auto event = generated::ext_workspace_manager_v1::event_workspace::decode(reader);
+            if (!event) {
+                return false;
+            }
+            workspace_id = std::get<0>(event->arguments);
+        } else if (header->object == 7 && header->opcode == 2) {
+            ++done_count;
+        }
+        offset += header->size;
+    }
+    if (group_id == 0 || workspace_id == 0 || done_count != 1) {
+        return false;
+    }
+    if (server.objects().find(group_id) == nullptr ||
+        server.objects().find(workspace_id) == nullptr) {
+        return false;
+    }
+    if (display.workspace_active(workspace_id) != true) {
+        return false;
+    }
+
+    wayland::protocol_writer second;
+    static_cast<void>(second.begin_message(group_id, 0));
+    static_cast<void>(second.write_string("extra"));
+    static_cast<void>(second.end_message());
+    static_cast<void>(second.begin_message(workspace_id, 2));
+    static_cast<void>(second.end_message());
+    auto second_sent = client.send(second.bytes(), second.fds());
+    if (!second_sent || !server.receive_available() || !server.dispatch_available() ||
+        !server.flush()) {
+        return false;
+    }
+    if (display.workspace_active(workspace_id) != false) {
+        return false;
+    }
+
+    std::vector<std::byte> second_input;
+    std::vector<pwm::handle_t> second_fds;
+    if (!drain_client(client, second_input, second_fds)) {
+        return false;
+    }
+    object_id created_workspace = 0;
+    pwm::u32 second_done = 0;
+    offset = 0;
+    while (offset + sizeof(wayland::message_header) <= second_input.size()) {
+        auto header =
+            wayland::decode_header(std::span<const std::byte>{second_input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{second_input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 7 && header->opcode == 1) {
+            auto event = generated::ext_workspace_manager_v1::event_workspace::decode(reader);
+            if (!event) {
+                return false;
+            }
+            created_workspace = std::get<0>(event->arguments);
+        } else if (header->object == 7 && header->opcode == 2) {
+            ++second_done;
+        }
+        offset += header->size;
+    }
+    return created_workspace != 0 && second_done == 1 &&
+           server.objects().find(created_workspace) != nullptr &&
+           display.workspace_active(created_workspace) == false;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -3859,6 +4045,10 @@ int main() {
     }
     if (!test_staging_extensions()) {
         std::println(stderr, "staging extension test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_workspace_and_drag()) {
+        std::println(stderr, "workspace and drag test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

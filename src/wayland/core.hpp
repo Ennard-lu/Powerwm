@@ -577,6 +577,85 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct content_type_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    u32 content_type = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_content_type(u32 value) -> result<void>;
+};
+
+struct content_type_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_surface_content_type(object_id content_type, object_id surface)
+        -> result<void>;
+};
+
+struct toplevel_drag_object {
+    struct attachment {
+        object_id surface = 0;
+        i32 x = 0;
+        i32 y = 0;
+    };
+
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id toplevel = 0;
+    std::vector<attachment> attachments;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_attach(object_id surface, i32 x, i32 y) -> result<void>;
+};
+
+struct toplevel_drag_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_xdg_toplevel_drag(object_id drag, object_id toplevel)
+        -> result<void>;
+};
+
+struct workspace_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id manager = 0;
+    object_id group = 0;
+    std::string name;
+    bool active = false;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_activate() -> result<void>;
+    [[nodiscard]] auto request_deactivate() -> result<void>;
+    [[nodiscard]] auto request_assign(object_id output) -> result<void>;
+    [[nodiscard]] auto request_remove() -> result<void>;
+};
+
+struct workspace_group_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id manager = 0;
+
+    [[nodiscard]] auto request_create_workspace(std::string_view name) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct workspace_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    bool stopped = false;
+    std::vector<object_id> groups;
+    std::vector<object_id> workspaces;
+
+    [[nodiscard]] auto request_commit() -> result<void>;
+    [[nodiscard]] auto request_stop() -> result<void>;
+};
+
 struct xdg_dialog_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1012,6 +1091,13 @@ class core_protocol {
 
     [[nodiscard]] auto dialog_modal(object_id dialog) const -> std::optional<bool>;
 
+    [[nodiscard]] auto content_type(object_id content_type) const -> std::optional<u32>;
+
+    [[nodiscard]] auto toplevel_drag_attachment(object_id drag, object_id surface) const
+        -> std::optional<std::pair<i32, i32>>;
+
+    [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
+
     [[nodiscard]] auto announce_foreign_toplevel(object_id toplevel, object_id surface)
         -> result<void>;
 
@@ -1092,6 +1178,10 @@ class core_protocol {
     friend struct imported_object;
     friend struct tablet_manager_object;
     friend struct xdg_wm_dialog_object;
+    friend struct content_type_manager_object;
+    friend struct toplevel_drag_manager_object;
+    friend struct workspace_manager_object;
+    friend struct workspace_group_object;
     friend struct foreign_toplevel_list_object;
     friend struct session_manager_object;
     friend struct session_object;
@@ -1116,6 +1206,10 @@ class core_protocol {
 
     [[nodiscard]] auto send_foreign_handle(foreign_toplevel_list_object& list, object_id toplevel,
                                            object_id surface) -> result<void>;
+    [[nodiscard]] auto find_workspace_manager(object_id manager_id) noexcept
+        -> workspace_manager_object*;
+    [[nodiscard]] auto send_workspace_events(workspace_manager_object& manager,
+                                             workspace_object& workspace) -> result<void>;
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
     [[nodiscard]] auto send_seat_events(object_id id, u32 version) -> result<void>;
@@ -1211,6 +1305,13 @@ class core_protocol {
     std::vector<std::unique_ptr<session_manager_object>> session_managers_;
     std::vector<std::unique_ptr<session_object>> sessions_;
     std::vector<std::unique_ptr<toplevel_session_object>> toplevel_sessions_;
+    std::vector<std::unique_ptr<content_type_manager_object>> content_type_managers_;
+    std::vector<std::unique_ptr<content_type_object>> content_types_;
+    std::vector<std::unique_ptr<toplevel_drag_manager_object>> toplevel_drag_managers_;
+    std::vector<std::unique_ptr<toplevel_drag_object>> toplevel_drags_;
+    std::vector<std::unique_ptr<workspace_manager_object>> workspace_managers_;
+    std::vector<std::unique_ptr<workspace_group_object>> workspace_groups_;
+    std::vector<std::unique_ptr<workspace_object>> workspaces_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

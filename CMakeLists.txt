@@ -540,6 +540,102 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_management_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_management_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-drag-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-drag-v1.xml"
+    COMMENT "Generating toplevel_drag bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/content-type-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/content-type-v1.xml"
+    COMMENT "Generating content_type bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-workspace-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-workspace-v1.xml"
+    COMMENT "Generating workspace bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/alpha-modifier-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/alpha-modifier-v1.xml"
+    COMMENT "Generating alpha_modifier bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/fifo-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/fifo-v1.xml"
+    COMMENT "Generating fifo bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-icon-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xdg-toplevel-icon-v1.xml"
+    COMMENT "Generating toplevel_icon bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -582,6 +678,12 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/xdg_dialog_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/foreign_toplevel_list_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/session_management_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_drag_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/content_type_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/workspace_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/alpha_modifier_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fifo_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/toplevel_icon_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

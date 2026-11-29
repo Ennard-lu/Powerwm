@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `xdg_toplevel_drag_v1` attachments, `wp_content_type_v1` per-surface content
+  types, and `ext_workspace_manager_v1` workspace groups/workspaces with
+  id/name/coordinates/state/capabilities events.
 - Added `xdg_wm_dialog_v1` modal dialogs, `ext_foreign_toplevel_list_v1` handles with
   title/app_id/identifier/closed events tracking xdg toplevel lifecycle, and
   `xdg_session_manager_v1` sessions with created/restored/replaced bookkeeping.

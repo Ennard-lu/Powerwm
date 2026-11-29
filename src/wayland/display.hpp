@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pwm::wayland {
@@ -270,6 +271,13 @@ class display_service {
     [[nodiscard]] auto toplevel_listings() const -> std::vector<toplevel_listing>;
 
     [[nodiscard]] auto dialog_modal(object_id dialog) const -> std::optional<bool>;
+
+    [[nodiscard]] auto content_type(object_id content_type) const -> std::optional<u32>;
+
+    [[nodiscard]] auto toplevel_drag_attachment(object_id drag, object_id surface) const
+        -> std::optional<std::pair<i32, i32>>;
+
+    [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
     auto set_dma_buf_device(std::span<const std::byte> device) -> void;
 

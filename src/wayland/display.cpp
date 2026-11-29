@@ -119,6 +119,9 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("xdg_wm_dialog_v1", 1);
     add_global("ext_foreign_toplevel_list_v1", 1);
     add_global("xdg_session_manager_v1", 1);
+    add_global("wp_content_type_manager_v1", 1);
+    add_global("xdg_toplevel_drag_manager_v1", 1);
+    add_global("ext_workspace_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -665,6 +668,19 @@ auto display_service::toplevel_listings() const -> std::vector<toplevel_listing>
 
 auto display_service::dialog_modal(object_id dialog) const -> std::optional<bool> {
     return core_.dialog_modal(dialog);
+}
+
+auto display_service::content_type(object_id content_type) const -> std::optional<u32> {
+    return core_.content_type(content_type);
+}
+
+auto display_service::toplevel_drag_attachment(object_id drag, object_id surface) const
+    -> std::optional<std::pair<i32, i32>> {
+    return core_.toplevel_drag_attachment(drag, surface);
+}
+
+auto display_service::workspace_active(object_id workspace) const -> std::optional<bool> {
+    return core_.workspace_active(workspace);
 }
 
 auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,

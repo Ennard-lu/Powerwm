@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <commit_timing_bindings.hpp>
+#include <content_type_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
 #include <foreign_toplevel_list_bindings.hpp>
@@ -29,11 +30,13 @@
 #include <tablet_bindings.hpp>
 #include <tearing_control_bindings.hpp>
 #include <text_input_bindings.hpp>
+#include <toplevel_drag_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <viewporter_bindings.hpp>
 #include <wayland_bindings.hpp>
+#include <workspace_bindings.hpp>
 #include <xdg_activation_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
 #include <xdg_dialog_bindings.hpp>
@@ -649,6 +652,91 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
     return core->service().queue_event(writer);
 }
 
+auto content_type_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto content_type_object::request_set_content_type(u32 value) -> result<void> {
+    content_type = value;
+    return {};
+}
+
+auto content_type_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto content_type_manager_object::request_get_surface_content_type(object_id content_type,
+                                                                   object_id surface)
+    -> result<void> {
+    auto* object =
+        core->store(core->content_types_, content_type_object{core, content_type, surface});
+    return add_object<content_type_object, generated::wp_content_type_v1>(
+        core->service().connection_ref().objects(), content_type, *object);
+}
+
+auto toplevel_drag_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_drag_object::request_attach(object_id surface, i32 x, i32 y) -> result<void> {
+    std::erase_if(attachments,
+                  [surface](const attachment& entry) { return entry.surface == surface; });
+    attachments.push_back({.surface = surface, .x = x, .y = y});
+    return {};
+}
+
+auto toplevel_drag_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_drag_manager_object::request_get_xdg_toplevel_drag(object_id drag, object_id toplevel)
+    -> result<void> {
+    auto* object = core->store(core->toplevel_drags_, toplevel_drag_object{core, drag, toplevel});
+    return add_object<toplevel_drag_object, generated::xdg_toplevel_drag_v1>(
+        core->service().connection_ref().objects(), drag, *object);
+}
+
+auto workspace_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto workspace_object::request_activate() -> result<void> {
+    active = true;
+    return {};
+}
+
+auto workspace_object::request_deactivate() -> result<void> {
+    active = false;
+    return {};
+}
+
+auto workspace_object::request_assign(object_id output) -> result<void> {
+    static_cast<void>(output);
+    return {};
+}
+
+auto workspace_object::request_remove() -> result<void> {
+    generated::ext_workspace_handle_v1::event_removed event{};
+    protocol_writer writer;
+    if (auto encoded = generated::ext_workspace_handle_v1::event_removed::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    return core->service().destroy_object(id);
+}
+
+auto workspace_manager_object::request_commit() -> result<void> {
+    return {};
+}
+
+auto workspace_manager_object::request_stop() -> result<void> {
+    stopped = true;
+    return {};
+}
+
 auto xdg_dialog_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
 }
@@ -846,6 +934,124 @@ auto core_protocol::send_foreign_handle(foreign_toplevel_list_object& list, obje
         return std::unexpected(encoded.error());
     }
     return service_->queue_event(done_writer);
+}
+
+auto workspace_group_object::request_create_workspace(std::string_view name) -> result<void> {
+    workspace_manager_object* owner = core->find_workspace_manager(manager);
+    if (owner == nullptr) {
+        return std::unexpected(make_error(error_code::protocol, "workspace manager is unknown"));
+    }
+    const object_id workspace = core->next_server_id_++;
+    auto* object = core->store(core->workspaces_, workspace_object{core, workspace, owner->id, id});
+    object->name = name;
+    if (auto added = add_object<workspace_object, generated::ext_workspace_handle_v1>(
+            core->service().connection_ref().objects(), workspace, *object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    owner->workspaces.push_back(workspace);
+    if (auto sent = core->send_workspace_events(*owner, *object); !sent) {
+        return sent;
+    }
+    generated::ext_workspace_manager_v1::event_done done{};
+    protocol_writer writer;
+    if (auto encoded =
+            generated::ext_workspace_manager_v1::event_done::encode(writer, owner->id, done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto workspace_group_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto core_protocol::find_workspace_manager(object_id manager_id) noexcept
+    -> workspace_manager_object* {
+    for (const auto& entry : workspace_managers_) {
+        if (entry->id == manager_id) {
+            return entry.get();
+        }
+    }
+    return nullptr;
+}
+
+auto core_protocol::send_workspace_events(workspace_manager_object& manager,
+                                          workspace_object& workspace) -> result<void> {
+    generated::ext_workspace_manager_v1::event_workspace added{};
+    std::get<0>(added.arguments) = workspace.id;
+    protocol_writer added_writer;
+    if (auto encoded = generated::ext_workspace_manager_v1::event_workspace::encode(
+            added_writer, manager.id, added);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(added_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    const std::string identifier = "powerwm-workspace-" + std::to_string(workspace.id);
+    generated::ext_workspace_handle_v1::event_id id_event{};
+    std::get<0>(id_event.arguments) = std::string_view{identifier};
+    protocol_writer id_writer;
+    if (auto encoded =
+            generated::ext_workspace_handle_v1::event_id::encode(id_writer, workspace.id, id_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(id_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_workspace_handle_v1::event_name name_event{};
+    std::get<0>(name_event.arguments) = std::string_view{workspace.name};
+    protocol_writer name_writer;
+    if (auto encoded = generated::ext_workspace_handle_v1::event_name::encode(
+            name_writer, workspace.id, name_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(name_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    const std::array<std::byte, 8> coordinates{std::byte{0}, std::byte{0}, std::byte{0},
+                                               std::byte{0}, std::byte{0}, std::byte{0},
+                                               std::byte{0}, std::byte{0}};
+    generated::ext_workspace_handle_v1::event_coordinates coordinates_event{};
+    std::get<0>(coordinates_event.arguments) = std::span<const std::byte>{coordinates};
+    protocol_writer coordinates_writer;
+    if (auto encoded = generated::ext_workspace_handle_v1::event_coordinates::encode(
+            coordinates_writer, workspace.id, coordinates_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(coordinates_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_workspace_handle_v1::event_state state_event{};
+    std::get<0>(state_event.arguments) = workspace.active ? 1U : 0U;
+    protocol_writer state_writer;
+    if (auto encoded = generated::ext_workspace_handle_v1::event_state::encode(
+            state_writer, workspace.id, state_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(state_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_workspace_handle_v1::event_capabilities capabilities_event{};
+    std::get<0>(capabilities_event.arguments) = 1U;
+    protocol_writer capabilities_writer;
+    if (auto encoded = generated::ext_workspace_handle_v1::event_capabilities::encode(
+            capabilities_writer, workspace.id, capabilities_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(capabilities_writer);
 }
 
 auto core_protocol::announce_foreign_toplevel(object_id toplevel, object_id surface)
@@ -2269,6 +2475,76 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_content_type_manager_v1::name) {
+        auto* object = store(content_type_managers_, content_type_manager_object{this, id});
+        return add_object<content_type_manager_object, generated::wp_content_type_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::xdg_toplevel_drag_manager_v1::name) {
+        auto* object = store(toplevel_drag_managers_, toplevel_drag_manager_object{this, id});
+        return add_object<toplevel_drag_manager_object, generated::xdg_toplevel_drag_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_workspace_manager_v1::name) {
+        auto* manager = store(workspace_managers_, workspace_manager_object{this, id});
+        if (auto added = add_object<workspace_manager_object, generated::ext_workspace_manager_v1>(
+                service_->connection_ref().objects(), id, *manager);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        const object_id group_id = next_server_id_++;
+        auto* group = store(workspace_groups_, workspace_group_object{this, group_id, id});
+        if (auto added =
+                add_object<workspace_group_object, generated::ext_workspace_group_handle_v1>(
+                    service_->connection_ref().objects(), group_id, *group, true);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        manager->groups.push_back(group_id);
+        generated::ext_workspace_manager_v1::event_workspace_group group_event{};
+        std::get<0>(group_event.arguments) = group_id;
+        protocol_writer group_writer;
+        if (auto encoded = generated::ext_workspace_manager_v1::event_workspace_group::encode(
+                group_writer, id, group_event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(group_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::ext_workspace_group_handle_v1::event_capabilities group_capabilities{};
+        std::get<0>(group_capabilities.arguments) = 1U;
+        protocol_writer group_capabilities_writer;
+        if (auto encoded = generated::ext_workspace_group_handle_v1::event_capabilities::encode(
+                group_capabilities_writer, group_id, group_capabilities);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(group_capabilities_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        const object_id workspace_id = next_server_id_++;
+        auto* workspace = store(workspaces_, workspace_object{this, workspace_id, id, group_id});
+        workspace->name = "Workspace 1";
+        workspace->active = true;
+        if (auto added = add_object<workspace_object, generated::ext_workspace_handle_v1>(
+                service_->connection_ref().objects(), workspace_id, *workspace, true);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        manager->workspaces.push_back(workspace_id);
+        if (auto sent = send_workspace_events(*manager, *workspace); !sent) {
+            return sent;
+        }
+        generated::ext_workspace_manager_v1::event_done done{};
+        protocol_writer done_writer;
+        if (auto encoded =
+                generated::ext_workspace_manager_v1::event_done::encode(done_writer, id, done);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(done_writer);
+    }
     if (interface == generated::xdg_wm_dialog_v1::name) {
         auto* object = store(xdg_wm_dialogs_, xdg_wm_dialog_object{this, id});
         return add_object<xdg_wm_dialog_object, generated::xdg_wm_dialog_v1>(
@@ -2650,6 +2926,13 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(session_managers_, id));
     static_cast<void>(discard_entry(sessions_, id));
     static_cast<void>(discard_entry(toplevel_sessions_, id));
+    static_cast<void>(discard_entry(content_type_managers_, id));
+    static_cast<void>(discard_entry(content_types_, id));
+    static_cast<void>(discard_entry(toplevel_drag_managers_, id));
+    static_cast<void>(discard_entry(toplevel_drags_, id));
+    static_cast<void>(discard_entry(workspace_managers_, id));
+    static_cast<void>(discard_entry(workspace_groups_, id));
+    static_cast<void>(discard_entry(workspaces_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -2796,6 +3079,39 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::content_type(object_id content_type) const -> std::optional<u32> {
+    for (const auto& entry : content_types_) {
+        if (entry->id == content_type) {
+            return entry->content_type;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::toplevel_drag_attachment(object_id drag, object_id surface) const
+    -> std::optional<std::pair<i32, i32>> {
+    for (const auto& entry : toplevel_drags_) {
+        if (entry->id != drag) {
+            continue;
+        }
+        for (const auto& attachment : entry->attachments) {
+            if (attachment.surface == surface) {
+                return std::pair{attachment.x, attachment.y};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::workspace_active(object_id workspace) const -> std::optional<bool> {
+    for (const auto& entry : workspaces_) {
+        if (entry->id == workspace) {
+            return entry->active;
         }
     }
     return std::nullopt;
