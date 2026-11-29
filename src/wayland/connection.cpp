@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include <platform/wayland/fd.hpp>
 #include <wayland/connection.hpp>
 
 #include <array>
@@ -97,8 +98,20 @@ auto connection::dispatch_available() noexcept -> result<usize> {
 auto connection::queue_message(const protocol_writer& writer) noexcept -> result<void> {
     const auto bytes = writer.bytes();
     const auto fds = writer.fds();
+    std::vector<handle_t> duplicates;
+    duplicates.reserve(fds.size());
+    for (const handle_t fd : fds) {
+        auto copy = platform::wayland::duplicate_fd(fd);
+        if (!copy) {
+            for (const handle_t pending : duplicates) {
+                platform::wayland::close_fd(pending);
+            }
+            return std::unexpected(copy.error());
+        }
+        duplicates.push_back(*copy);
+    }
     output_.insert(output_.end(), bytes.begin(), bytes.end());
-    output_fds_.insert(output_fds_.end(), fds.begin(), fds.end());
+    output_fds_.insert(output_fds_.end(), duplicates.begin(), duplicates.end());
     return {};
 }
 
@@ -119,6 +132,9 @@ auto connection::flush() noexcept -> result<void> {
         }
         output_offset_ += sent->bytes;
         if (!output_fds_.empty()) {
+            for (const handle_t fd : output_fds_) {
+                platform::wayland::close_fd(fd);
+            }
             output_fds_sent_ = true;
             output_fds_.clear();
         }
@@ -137,6 +153,10 @@ auto connection::closed() const noexcept -> bool {
 }
 
 auto connection::disconnect() noexcept -> void {
+    for (const handle_t fd : output_fds_) {
+        platform::wayland::close_fd(fd);
+    }
+    output_fds_.clear();
     stream_.destroy();
     closed_ = true;
 }

@@ -675,7 +675,8 @@ auto client_session::run() -> pwm::task<void> {
             co_return;
         }
         if (auto flushed = connection.flush(); !flushed) {
-            std::println(stderr, "client {} flush error: {}", index, flushed.error().message);
+            std::println(stderr, "client {} flush error: {} (system={})", index,
+                         flushed.error().message, flushed.error().system_error);
             close_client(*this);
             co_return;
         }

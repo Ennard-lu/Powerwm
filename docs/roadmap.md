@@ -215,7 +215,8 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
-- [x] `zwp_linux_dmabuf_feedback_v1` object events; v4 advertisement pending fd check;
+- [x] `zwp_linux_dmabuf_feedback_v1` object events with linux-dmabuf v4 advertised;
+  Alacritty dmabuf surfaces render;
 - [x] GTK4, Qt6, and Alacritty clients on dual outputs;
 - [x] subsurface placement relative to parents for client-side decorations;
 - [x] `POWERWM_OUTPUT_CONNECTOR` external-only mode for testing without touching the

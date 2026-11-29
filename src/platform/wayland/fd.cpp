@@ -71,6 +71,21 @@ auto file_descriptor::destroy() const noexcept -> void {
     }
 }
 
+auto duplicate_fd(handle_t fd) noexcept -> result<handle_t> {
+    const handle_t copy = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (copy < 0) {
+        return std::unexpected(make_error(error_code::io, "fd duplication failed",
+                                          std::source_location::current(), errno));
+    }
+    return copy;
+}
+
+auto close_fd(handle_t fd) noexcept -> void {
+    if (fd >= 0) {
+        ::close(fd);
+    }
+}
+
 auto create_pipe() noexcept -> result<file_descriptor_pair> {
     int fds[2]{-1, -1};
     if (::pipe2(fds, O_CLOEXEC) != 0) {

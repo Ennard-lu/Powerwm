@@ -46,4 +46,8 @@ struct file_descriptor_pair {
 
 [[nodiscard]] auto create_pipe() noexcept -> result<file_descriptor_pair>;
 
+[[nodiscard]] auto duplicate_fd(handle_t fd) noexcept -> result<handle_t>;
+
+auto close_fd(handle_t fd) noexcept -> void;
+
 }
