@@ -162,6 +162,9 @@ struct compositor_state {
     std::string screenshot_path;
     bool screenshot_sequence = false;
     pwm::u32 screenshot_counter = 0;
+    std::string flip_capture_dir;
+    pwm::u32 flip_capture_counter = 0;
+    pwm::u32 flip_capture_limit = 0;
     std::string keyboard_keymap;
     xkb_context* xkb_context_ = nullptr;
     xkb_keymap* xkb_keymap_ = nullptr;
@@ -791,12 +794,11 @@ auto close_input_device(void* context, pwm::handle_t fd) -> void {
     }
 }
 
-auto dump_frame(compositor_state& state) -> void {
-    if (state.screenshot_path.empty() || state.output_runtimes.empty()) {
-        return;
-    }
-    const output_runtime& runtime = *state.output_runtimes.front();
+auto dump_region(compositor_state& state, const output_runtime& runtime, const std::string& path,
+                 pwm::u32 max_width, pwm::u32 max_height) -> void {
     const vk::dma_buf_image& image = runtime.images[runtime.last_presented].value();
+    const pwm::u32 width = std::min(image.width_px(), max_width);
+    const pwm::u32 height = std::min(image.height_px(), max_height);
     const pwm::usize size = static_cast<pwm::usize>(image.pitch_bytes()) * image.height_px();
     dma_buf_sync sync{};
     sync.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
@@ -806,25 +808,19 @@ auto dump_frame(compositor_state& state) -> void {
         std::println(stderr, "screenshot mmap failed");
         return;
     }
-    std::string path = state.screenshot_path;
-    if (state.screenshot_sequence) {
-        const auto dot = path.find_last_of('.');
-        const std::string suffix = "-" + std::to_string(state.screenshot_counter++);
-        path.insert(dot == std::string::npos ? path.size() : dot, suffix);
-    }
     std::ofstream file{path, std::ios::binary};
     if (!file) {
         ::munmap(mapping, size);
         std::println(stderr, "screenshot open failed");
         return;
     }
-    file << "P6\n" << image.width_px() << " " << image.height_px() << "\n255\n";
+    file << "P6\n" << width << " " << height << "\n255\n";
     const auto* bytes = static_cast<const pwm::u8*>(mapping);
-    std::vector<char> row(static_cast<pwm::usize>(image.width_px()) * 3);
+    std::vector<char> row(static_cast<pwm::usize>(width) * 3);
     const bool rgba = image.pixel_format() == vk::dma_buf_pixel_format::rgba8888;
-    for (pwm::u32 y = 0; y < image.height_px(); ++y) {
+    for (pwm::u32 y = 0; y < height; ++y) {
         const pwm::u8* source = bytes + static_cast<pwm::usize>(y) * image.pitch_bytes();
-        for (pwm::u32 x = 0; x < image.width_px(); ++x) {
+        for (pwm::u32 x = 0; x < width; ++x) {
             row[x * 3] = static_cast<char>(source[x * 4 + (rgba ? 0 : 2)]);
             row[x * 3 + 1] = static_cast<char>(source[x * 4 + 1]);
             row[x * 3 + 2] = static_cast<char>(source[x * 4 + (rgba ? 2 : 0)]);
@@ -835,6 +831,21 @@ auto dump_frame(compositor_state& state) -> void {
     sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
     static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
     std::println("screenshot written to {}", path);
+}
+
+auto dump_frame(compositor_state& state) -> void {
+    if (state.screenshot_path.empty() || state.output_runtimes.empty()) {
+        return;
+    }
+    std::string path = state.screenshot_path;
+    if (state.screenshot_sequence) {
+        const auto dot = path.find_last_of('.');
+        const std::string suffix = "-" + std::to_string(state.screenshot_counter++);
+        path.insert(dot == std::string::npos ? path.size() : dot, suffix);
+    }
+    dump_region(state, *state.output_runtimes.front(), path,
+                state.output_runtimes.front()->target.mode.width_px(),
+                state.output_runtimes.front()->target.mode.height_px());
 }
 
 auto launch_terminal(const compositor_state& state) -> void {
@@ -1359,6 +1370,17 @@ auto on_page_flip(void* context) -> void {
     if (std::getenv("POWERWM_DEBUG_FRAMES") != nullptr) {
         std::println("page_flip frame={}", state.frame);
     }
+    if (!state.flip_capture_dir.empty() && !state.output_runtimes.empty() &&
+        (state.flip_capture_limit == 0 || state.flip_capture_counter < state.flip_capture_limit)) {
+        const output_runtime& runtime = *state.output_runtimes.front();
+        std::string name = state.flip_capture_dir + "/flip-" +
+                           std::to_string(state.flip_capture_counter) + "-buf" +
+                           std::to_string(runtime.last_presented) + ".ppm";
+        dump_region(state, runtime, name, 720, 200);
+        std::println("flip_capture={} buffer={}", state.flip_capture_counter,
+                     runtime.last_presented);
+        ++state.flip_capture_counter;
+    }
     for (const auto& runtime : state.output_runtimes) {
         runtime->waiting = false;
         runtime->waiting_ticks = 0;
@@ -1806,6 +1828,16 @@ int main(int argc, char** argv) {
     state.xkb_state_ = built_state;
     if (state.xkb_state_ == nullptr) {
         std::println(stderr, "warning: xkb keymap unavailable");
+    }
+    if (const char* flip_dir = std::getenv("POWERWM_FLIP_CAPTURE_DIR"); flip_dir != nullptr) {
+        state.flip_capture_dir = flip_dir;
+        std::filesystem::create_directories(state.flip_capture_dir);
+        if (const char* limit = std::getenv("POWERWM_FLIP_CAPTURE_LIMIT"); limit != nullptr) {
+            pwm::u32 value = 0;
+            const std::string_view text{limit};
+            static_cast<void>(std::from_chars(text.data(), text.data() + text.size(), value));
+            state.flip_capture_limit = value;
+        }
     }
     if (const char* shot = std::getenv("POWERWM_SCREENSHOT_PATH"); shot != nullptr) {
         state.screenshot_path = shot;

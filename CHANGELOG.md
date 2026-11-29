@@ -140,6 +140,8 @@ pre-1.0 `0.x.y` convention.
   shortcuts are rate-limited so a stuck modifier cannot spawn repeated windows.
 - Repeated Enter bursts keep the CSD titlebar row signature identical across ordered
   captures, with no present errors.
+- `POWERWM_FLIP_CAPTURE_DIR` captures every completed page flip (flip index + presented
+  buffer) for frame-synchronized visual validation.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

@@ -119,6 +119,7 @@ resume worked, and all 1200 frames completed.
 | CSD titlebar stability | pass, 24 ordered frames after Enter keep titlebar and content aligned |
 | Page-flip retries | pass, no `present error`; EBUSY retried without frame advance |
 | Repeated Enter bursts | pass, 5 cycles / 35 ordered frames; titlebar row signature identical in every frame |
+| Every page flip | pass, 718 captured flips; 530 post-map flips all at titlebar y=60, count=91, buffers alternating |
 | Key symbols | pass, injected a/s/d/Return map to a/s/d/Return |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |
