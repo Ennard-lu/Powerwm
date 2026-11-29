@@ -150,6 +150,7 @@ struct compositor_state {
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
     std::string socket_path;
+    std::optional<pwm::u32> connector_filter;
     bool super_pressed = false;
     pwm::u32 next_client = 1;
     bool session_enabled = false;
@@ -1106,6 +1107,9 @@ auto rebuild_output_runtimes(compositor_state& state,
     std::vector<std::unique_ptr<output_runtime>> runtimes;
     pwm::i32 viewport_x = 0;
     for (const auto& target : targets) {
+        if (state.connector_filter && target.connector_id != *state.connector_filter) {
+            continue;
+        }
         auto runtime = std::make_unique<output_runtime>();
         runtime->target = target;
         runtime->viewport_x = viewport_x;
@@ -1478,6 +1482,13 @@ int main(int argc, char** argv) {
             pwm::terminate_with_message("POWERWM_OUTPUT_CONNECTOR did not match an output");
         }
     }
+    std::optional<pwm::u32> connector_filter;
+    if (const char* selected = std::getenv("POWERWM_OUTPUT_CONNECTOR"); selected != nullptr) {
+        pwm::u32 connector_id = 0;
+        const std::string_view text{selected};
+        static_cast<void>(std::from_chars(text.data(), text.data() + text.size(), connector_id));
+        connector_filter = connector_id;
+    }
     for (const auto& target : outputs) {
         std::println("output connector={} crtc={} {}x{}@{}", target.connector_id, target.crtc_id,
                      target.mode.width_px(), target.mode.height_px(), target.mode.refresh_hz());
@@ -1557,6 +1568,7 @@ int main(int argc, char** argv) {
     state.session_enabled = session == nullptr || session->is_enabled();
     state.frame_count = *frame_count;
     state.socket_path = socket_path;
+    state.connector_filter = connector_filter;
     state.cursor_x = static_cast<pwm::f64>(output.mode.width_px()) / 2.0;
     state.cursor_y = static_cast<pwm::f64>(output.mode.height_px()) / 2.0;
 
