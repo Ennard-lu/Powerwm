@@ -211,7 +211,9 @@ libwayland.
 - [x] in-tree socket handshake, shm surface commit, and KMS presentation;
 - [x] deterministic wire-message and protocol-XML fuzz coverage;
 - [x] GTK4, Qt6, and Alacritty clients on dual outputs;
-- [x] subsurface placement relative to parents for client-side decorations.
+- [x] subsurface placement relative to parents for client-side decorations;
+- [x] `POWERWM_OUTPUT_CONNECTOR` external-only mode for testing without touching the
+  internal panel.
 
 Exit: handshake with real libwayland clients; fd stress test; protocol errors do not
 crash; 24-hour fuzz; no `libwayland-*` in `ldd`.

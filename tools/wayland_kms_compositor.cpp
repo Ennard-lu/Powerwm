@@ -1383,6 +1383,25 @@ int main(int argc, char** argv) {
     enable_atomic_features(device, session == nullptr);
 
     auto outputs = require_value(device.find_outputs());
+    if (const char* selected = std::getenv("POWERWM_OUTPUT_CONNECTOR"); selected != nullptr) {
+        pwm::u32 connector_id = 0;
+        const std::string_view text{selected};
+        const auto [end, error] =
+            std::from_chars(text.data(), text.data() + text.size(), connector_id);
+        if (error != std::errc{} || end != text.data() + text.size()) {
+            pwm::terminate_with_message("POWERWM_OUTPUT_CONNECTOR is invalid");
+        }
+        std::erase_if(outputs, [connector_id](const drm::output_target& target) {
+            return target.connector_id != connector_id;
+        });
+        if (outputs.empty()) {
+            pwm::terminate_with_message("POWERWM_OUTPUT_CONNECTOR did not match an output");
+        }
+    }
+    for (const auto& target : outputs) {
+        std::println("output connector={} crtc={} {}x{}@{}", target.connector_id, target.crtc_id,
+                     target.mode.width_px(), target.mode.height_px(), target.mode.refresh_hz());
+    }
     const drm::output_target output = outputs.front();
 
     vulkan_runtime graphics{};
