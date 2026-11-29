@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `zwp_input_method_v1`, `zwp_input_method_context_v1`, and
+  `zwp_input_panel_v1` with text-input handoff: activation contexts, commit/preedit text,
+  and delete-surrounding-text forwarding.
 - Added `zwp_tablet_manager_v2`/tablet seats and `zwp_text_input_v3` with manager,
   enable/disable, surrounding text, content type, cursor rectangle, commit/done, and
   keyboard-focus enter/leave events.

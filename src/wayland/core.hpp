@@ -424,6 +424,31 @@ struct pointer_constraints_object {
         -> result<void>;
 };
 
+struct input_method_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id context = 0;
+};
+
+struct input_method_context_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_commit_string(u32 serial, std::string_view text) -> result<void>;
+    [[nodiscard]] auto request_preedit_string(u32 serial, std::string_view text,
+                                              std::string_view commit) -> result<void>;
+    [[nodiscard]] auto request_delete_surrounding_text(i32 before, u32 after) -> result<void>;
+};
+
+struct input_panel_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_input_panel_surface(object_id panel_surface, object_id surface)
+        -> result<void>;
+};
+
 struct tablet_seat_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -702,6 +727,10 @@ class core_protocol {
     [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
     [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
     auto set_text_input_focus(object_id surface) -> void;
+    [[nodiscard]] auto activate_input_methods(object_id surface) -> result<void>;
+    [[nodiscard]] auto send_text_input_commit(std::string_view text) -> result<void>;
+    [[nodiscard]] auto send_text_input_preedit(std::string_view text) -> result<void>;
+    [[nodiscard]] auto send_text_input_delete(i32 before, u32 after) -> result<void>;
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
                                             f64 dx_unaccelerated, f64 dy_unaccelerated)
         -> result<void>;
@@ -826,6 +855,9 @@ class core_protocol {
     friend struct tablet_manager_object;
     friend struct text_input_manager_object;
     friend struct text_input_object;
+    friend struct input_method_object;
+    friend struct input_method_context_object;
+    friend struct input_panel_manager_object;
 
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
@@ -900,6 +932,9 @@ class core_protocol {
     std::vector<std::unique_ptr<tablet_seat_object>> tablet_seats_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
+    std::vector<std::unique_ptr<input_method_object>> input_methods_;
+    std::vector<std::unique_ptr<input_method_context_object>> input_method_contexts_;
+    std::vector<std::unique_ptr<input_panel_manager_object>> input_panel_managers_;
     object_id text_input_focus_ = 0;
     std::vector<object_id> pointer_ids_;
     std::string keyboard_keymap_;
