@@ -117,6 +117,10 @@ auto display_service::queue_event(const protocol_writer& writer) -> result<void>
     return connection_->queue_message(writer);
 }
 
+auto display_service::set_keyboard_keymap(std::string_view keymap) -> void {
+    core_.set_keyboard_keymap(keymap);
+}
+
 auto display_service::destroy_object(object_id id) -> result<void> {
     if (!connection_->objects().remove(id)) {
         return std::unexpected(

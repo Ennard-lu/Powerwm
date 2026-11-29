@@ -12,7 +12,7 @@ namespace pwm::render {
 
 namespace {
 
-constexpr u32 max_textures = 64;
+constexpr u32 max_textures = 128;
 
 struct draw_constants {
     f32 viewport[2]{};

@@ -1799,14 +1799,21 @@ auto core_protocol::destroy_data_offer(object_id offer) -> void {
     service_->connection_ref().objects().remove(offer);
 }
 
+auto core_protocol::set_keyboard_keymap(std::string_view keymap) -> void {
+    keyboard_keymap_ = std::string{keymap};
+}
+
 auto core_protocol::send_keyboard_keymap(object_id id) -> result<void> {
-    constexpr std::string_view keymap = "xkb_keymap {\n"
-                                        "  xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n"
-                                        "  xkb_types { include \"complete\" };\n"
-                                        "  xkb_compat { include \"complete\" };\n"
-                                        "  xkb_symbols { include \"pc+us+inet(evdev)\" };\n"
-                                        "  xkb_geometry { include \"pc(pc105)\" };\n"
-                                        "};\n";
+    constexpr std::string_view default_keymap =
+        "xkb_keymap {\n"
+        "  xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n"
+        "  xkb_types { include \"complete\" };\n"
+        "  xkb_compat { include \"complete\" };\n"
+        "  xkb_symbols { include \"pc+us+inet(evdev)\" };\n"
+        "  xkb_geometry { include \"pc(pc105)\" };\n"
+        "};\n";
+    const std::string_view keymap =
+        keyboard_keymap_.empty() ? default_keymap : std::string_view{keyboard_keymap_};
     auto file = platform::wayland::create_anonymous_file("powerwm-keymap", keymap.size() + 1);
     if (!file) {
         return std::unexpected(file.error());

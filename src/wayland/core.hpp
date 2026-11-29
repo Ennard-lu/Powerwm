@@ -558,6 +558,7 @@ class core_protocol {
     [[nodiscard]] auto touches() const noexcept -> std::span<const object_id>;
 
     [[nodiscard]] auto send_keyboard_keymap(object_id id) -> result<void>;
+    auto set_keyboard_keymap(std::string_view keymap) -> void;
 
     [[nodiscard]] auto create_data_offer(u32 source_client, object_id source_object,
                                          std::span<const std::string> mime_types, u32 actions)
@@ -662,6 +663,7 @@ class core_protocol {
     std::vector<std::unique_ptr<primary_source_object>> primary_sources_;
     std::vector<std::unique_ptr<primary_offer_object>> primary_offers_;
     std::vector<object_id> pointer_ids_;
+    std::string keyboard_keymap_;
     std::vector<object_id> keyboard_ids_;
     std::vector<object_id> touch_ids_;
     u32 output_width_ = 1280;

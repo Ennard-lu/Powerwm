@@ -162,6 +162,8 @@ class display_service {
 
     [[nodiscard]] auto destroy_object(object_id id) -> result<void>;
 
+    auto set_keyboard_keymap(std::string_view keymap) -> void;
+
     auto queue_discard(object_id id) noexcept -> void;
 
     auto process_discards() noexcept -> void;

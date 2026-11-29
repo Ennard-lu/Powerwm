@@ -121,6 +121,10 @@ pre-1.0 `0.x.y` convention.
   testing.
 - Input devices are opened through the libseat session (logind TakeDevice), so libinput can
   read keyboards even when `/dev/input` nodes have no user ACL.
+- Keyboard keymaps are compiled with xkbcommon using `XKB_DEFAULT_LAYOUT/VARIANT/OPTIONS`,
+  and modifier state is delivered to clients on every change.
+- Scene texture capacity raised from 64 to 128 to avoid white fallback blocks when many
+  windows/sub-surfaces are open.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

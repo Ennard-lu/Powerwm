@@ -41,6 +41,7 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+#include <xkbcommon/xkbcommon.h>
 
 extern char** environ;
 
@@ -150,6 +151,11 @@ struct compositor_state {
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
     std::string socket_path;
+    std::string keyboard_keymap;
+    xkb_context* xkb_context_ = nullptr;
+    xkb_keymap* xkb_keymap_ = nullptr;
+    xkb_state* xkb_state_ = nullptr;
+    pwm::u32 modifiers_signature = ~0U;
     std::chrono::steady_clock::time_point deadline{};
     bool has_deadline = false;
     std::optional<pwm::u32> connector_filter;
@@ -649,6 +655,7 @@ auto accept_client(compositor_state& state) -> void {
         std::println(stderr, "display start failed: {}", started.error().message);
         return;
     }
+    session->display.set_keyboard_keymap(state.keyboard_keymap);
     session->display.configure_outputs(state.output_descriptors);
     session->display.advertise_core(state.output->mode.width_px(), state.output->mode.height_px(),
                                     state.output->mode.refresh_hz());
@@ -769,6 +776,32 @@ auto on_input_event(void* context, event::poll_event) -> void {
     }
     while (auto input_event = state.input->next_event()) {
         if (input_event->type == input::input_event_type::keyboard_key) {
+            if (state.xkb_state_ != nullptr) {
+                const xkb_keycode_t keycode = static_cast<xkb_keycode_t>(input_event->key_code + 8);
+                xkb_state_update_key(state.xkb_state_, keycode,
+                                     input_event->pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
+                const pwm::u32 depressed =
+                    xkb_state_serialize_mods(state.xkb_state_, XKB_STATE_MODS_DEPRESSED);
+                const pwm::u32 latched =
+                    xkb_state_serialize_mods(state.xkb_state_, XKB_STATE_MODS_LATCHED);
+                const pwm::u32 locked =
+                    xkb_state_serialize_mods(state.xkb_state_, XKB_STATE_MODS_LOCKED);
+                const pwm::u32 group =
+                    xkb_state_serialize_layout(state.xkb_state_, XKB_STATE_LAYOUT_EFFECTIVE);
+                const pwm::u32 signature =
+                    depressed | (latched << 8U) | (locked << 16U) | (group << 24U);
+                if (signature != state.modifiers_signature) {
+                    state.modifiers_signature = signature;
+                    for (const auto& session : state.clients) {
+                        if (session->closed) {
+                            continue;
+                        }
+                        static_cast<void>(session->display.send_keyboard_modifiers(
+                            depressed, latched, locked, group));
+                        static_cast<void>(session->connection.flush());
+                    }
+                }
+            }
             const bool super_key = input_event->key_code == 125 || input_event->key_code == 126 ||
                                    input_event->key_code == 133 || input_event->key_code == 134;
             if (super_key) {
@@ -1294,6 +1327,7 @@ auto on_timer(void* context, event::poll_event) -> void {
                         if (session->closed) {
                             continue;
                         }
+                        session->display.set_keyboard_keymap(state.keyboard_keymap);
                         session->display.configure_outputs(state.output_descriptors);
                         while (session->output_global_names.size() < descriptors.size()) {
                             const pwm::u32 name = session->display.add_global("wl_output", 4);
@@ -1554,6 +1588,32 @@ int main(int argc, char** argv) {
     auto listener = pwm::raii{require_value(transport::listener::create(socket_path))};
     auto timer = pwm::raii{require_value(event::timer_fd::create())};
 
+    const char* layout = std::getenv("XKB_DEFAULT_LAYOUT");
+    const char* variant = std::getenv("XKB_DEFAULT_VARIANT");
+    const char* options = std::getenv("XKB_DEFAULT_OPTIONS");
+    xkb_rule_names rules{};
+    rules.rules = "evdev";
+    rules.model = "pc105";
+    rules.layout = layout != nullptr ? layout : "us";
+    rules.variant = variant != nullptr ? variant : "";
+    rules.options = options != nullptr ? options : "";
+    xkb_context* built_context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    xkb_keymap* built_keymap = nullptr;
+    xkb_state* built_state = nullptr;
+    std::string built_keymap_text;
+    if (built_context != nullptr) {
+        built_keymap =
+            xkb_keymap_new_from_names(built_context, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+        if (built_keymap != nullptr) {
+            char* serialized = xkb_keymap_get_as_string(built_keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
+            if (serialized != nullptr) {
+                built_keymap_text = serialized;
+                std::free(serialized);
+            }
+            built_state = xkb_state_new(built_keymap);
+        }
+    }
+
     std::vector<wayland::output_descriptor> output_descriptors;
     pwm::i32 output_x = 0;
     for (pwm::usize index = 0; index < outputs.size(); ++index) {
@@ -1612,6 +1672,13 @@ int main(int argc, char** argv) {
     state.frame_count = *frame_count;
     state.socket_path = socket_path;
     state.connector_filter = connector_filter;
+    state.keyboard_keymap = std::move(built_keymap_text);
+    state.xkb_context_ = built_context;
+    state.xkb_keymap_ = built_keymap;
+    state.xkb_state_ = built_state;
+    if (state.xkb_state_ == nullptr) {
+        std::println(stderr, "warning: xkb keymap unavailable");
+    }
     if (const char* raw_timeout = std::getenv("POWERWM_TIMEOUT_SECONDS"); raw_timeout != nullptr) {
         pwm::u32 seconds = 0;
         const std::string_view text{raw_timeout};
@@ -1632,6 +1699,11 @@ int main(int argc, char** argv) {
     }
     require_value(run_loop(state));
     std::println("presented {} frames", state.frame);
+    if (state.xkb_state_ != nullptr) {
+        xkb_state_unref(state.xkb_state_);
+        xkb_keymap_unref(state.xkb_keymap_);
+        xkb_context_unref(state.xkb_context_);
+    }
 
     if (session == nullptr && device.is_master()) {
         require_value(device.drop_master());
