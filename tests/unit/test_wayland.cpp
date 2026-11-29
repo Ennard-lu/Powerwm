@@ -2351,6 +2351,19 @@ auto test_layer_shell() -> bool {
     return server.objects().find(6) == nullptr;
 }
 
+struct interaction_capture {
+    object_id surface = 0;
+    bool resize = false;
+    u32 edges = 0;
+};
+
+auto capture_interaction(void* context, const wayland::toplevel_interaction_event& event) -> void {
+    auto& capture = *static_cast<interaction_capture*>(context);
+    capture.surface = event.surface;
+    capture.resize = event.resize;
+    capture.edges = event.edges;
+}
+
 struct fuzz_region_implementation {
     auto request_add(i32 x, i32 y, i32 width, i32 height) -> pwm::result<void> {
         static_cast<void>(x);
@@ -2983,7 +2996,34 @@ auto test_popup_positioning() -> bool {
     if (!minimize_sent || !server.receive_available() || !server.dispatch_available()) {
         return false;
     }
-    return display.toplevel_minimized(5);
+    if (!display.toplevel_minimized(5)) {
+        return false;
+    }
+    interaction_capture capture;
+    display.set_toplevel_interaction_callback(capture_interaction, &capture);
+    wayland::protocol_writer move;
+    static_cast<void>(move.begin_message(7, 5));
+    static_cast<void>(move.write_object(0));
+    static_cast<void>(move.write_u32(1));
+    static_cast<void>(move.end_message());
+    auto move_sent = client.send(move.bytes(), move.fds());
+    if (!move_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    if (capture.surface != 5 || capture.resize) {
+        return false;
+    }
+    wayland::protocol_writer resize;
+    static_cast<void>(resize.begin_message(7, 6));
+    static_cast<void>(resize.write_object(0));
+    static_cast<void>(resize.write_u32(2));
+    static_cast<void>(resize.write_u32(8));
+    static_cast<void>(resize.end_message());
+    auto resize_sent = client.send(resize.bytes(), resize.fds());
+    if (!resize_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    return capture.surface == 5 && capture.resize && capture.edges == 8;
 }
 
 auto test_output_descriptors() -> bool {

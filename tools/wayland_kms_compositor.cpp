@@ -157,6 +157,15 @@ struct compositor_state {
     pwm::u32 hotplug_check_ticks = 0;
     std::vector<std::unique_ptr<client_session>> clients;
     std::vector<pending_feedback> pending_presentations;
+    struct interaction_state {
+        pwm::u32 client = 0;
+        wayland::object_id surface = 0;
+        bool resize = false;
+        pwm::u32 edges = 0;
+        pwm::f64 last_x = 0.0;
+        pwm::f64 last_y = 0.0;
+    };
+    std::optional<interaction_state> interaction;
     std::optional<clipboard_source> clipboard;
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
@@ -222,6 +231,19 @@ auto on_presentation_feedback(void* context, const wayland::presentation_feedbac
     auto& session = *static_cast<client_session*>(context);
     session.compositor->pending_presentations.push_back(
         {.client = session.index, .feedback = feedback.feedback});
+}
+
+auto on_toplevel_interaction(void* context, const wayland::toplevel_interaction_event& event)
+    -> void {
+    auto& session = *static_cast<client_session*>(context);
+    session.compositor->interaction = compositor_state::interaction_state{
+        .client = session.index,
+        .surface = event.surface,
+        .resize = event.resize,
+        .edges = event.edges,
+        .last_x = session.compositor->cursor_x,
+        .last_y = session.compositor->cursor_y,
+    };
 }
 
 auto on_cursor(void* context, const wayland::cursor_event& event) -> void {
@@ -774,6 +796,7 @@ auto accept_client(compositor_state& state) -> void {
     }
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
+    session->display.set_toplevel_interaction_callback(on_toplevel_interaction, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());
     session->display.set_subsurface_position_callback(on_subsurface_position, session.get());
     session->display.set_defer_frame_callbacks(true);
@@ -1058,6 +1081,45 @@ auto on_input_event(void* context, event::poll_event) -> void {
                 }
                 state.scene->move_cursor(state.cursor_x, state.cursor_y);
             }
+            if (state.interaction) {
+                const pwm::u64 interaction_key =
+                    (static_cast<pwm::u64>(state.interaction->client) << 32U) |
+                    static_cast<pwm::u64>(state.interaction->surface);
+                if (auto bounds = state.scene->surface_bounds(interaction_key); bounds) {
+                    const pwm::i32 dx =
+                        static_cast<pwm::i32>(state.cursor_x - state.interaction->last_x);
+                    const pwm::i32 dy =
+                        static_cast<pwm::i32>(state.cursor_y - state.interaction->last_y);
+                    if (!state.interaction->resize) {
+                        bounds->x += dx;
+                        bounds->y += dy;
+                    } else {
+                        constexpr pwm::u32 left = 4;
+                        constexpr pwm::u32 right = 8;
+                        constexpr pwm::u32 top = 1;
+                        constexpr pwm::u32 bottom = 2;
+                        if ((state.interaction->edges & left) != 0) {
+                            bounds->x += dx;
+                            bounds->width -= dx;
+                        }
+                        if ((state.interaction->edges & right) != 0) {
+                            bounds->width += dx;
+                        }
+                        if ((state.interaction->edges & top) != 0) {
+                            bounds->y += dy;
+                            bounds->height -= dy;
+                        }
+                        if ((state.interaction->edges & bottom) != 0) {
+                            bounds->height += dy;
+                        }
+                        bounds->width = std::max(64, bounds->width);
+                        bounds->height = std::max(64, bounds->height);
+                    }
+                    static_cast<void>(state.scene->set_surface_bounds(interaction_key, *bounds));
+                }
+                state.interaction->last_x = state.cursor_x;
+                state.interaction->last_y = state.cursor_y;
+            }
             update_drag_focus(state);
             motion_drag(state, input_event->time_ms);
             const auto hit = state.scene->hit_test(state.cursor_x, state.cursor_y);
@@ -1097,7 +1159,10 @@ auto on_input_event(void* context, event::poll_event) -> void {
                 }
             }
         } else if (input_event->type == input::input_event_type::pointer_button &&
-                   state.pointer_focus != 0) {
+                   (state.pointer_focus != 0 || state.interaction)) {
+            if (!input_event->pressed && state.interaction) {
+                state.interaction.reset();
+            }
             if (input_event->pressed) {
                 for (const auto& session : state.clients) {
                     if (session->closed) {

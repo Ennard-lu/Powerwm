@@ -687,6 +687,11 @@ auto display_service::notify_subsurface_position(object_id surface, object_id pa
     }
 }
 
+auto display_service::set_toplevel_interaction_callback(toplevel_interaction_callback callback,
+                                                        void* context) noexcept -> void {
+    xdg_.set_interaction_callback(callback, context);
+}
+
 auto display_service::toplevel_bounds(object_id surface, u32 output_width, u32 output_height) const
     -> std::optional<base::recti> {
     return xdg_.toplevel_bounds(surface, output_width, output_height);

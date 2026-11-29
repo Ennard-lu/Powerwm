@@ -301,6 +301,9 @@ class display_service {
     [[nodiscard]] auto surface_popup_geometry(object_id surface) const
         -> std::optional<popup_geometry>;
 
+    auto set_toplevel_interaction_callback(toplevel_interaction_callback callback,
+                                           void* context) noexcept -> void;
+
     [[nodiscard]] auto toplevel_bounds(object_id surface, u32 output_width, u32 output_height) const
         -> std::optional<base::recti>;
 

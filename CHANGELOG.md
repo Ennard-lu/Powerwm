@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Interactive xdg_toplevel move and resize: requests route to the compositor, pointer
+  motion updates scene bounds by the requested edges, and button release ends the
+  interaction.
 - Added tablet device objects: `zwp_tablet_v2`, `zwp_tablet_tool_v2`, and
   `zwp_tablet_pad_v2`, created on tablet-seat request with tablet_added/tool_added/
   pad_added and basic tablet/tool/pad events.

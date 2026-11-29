@@ -116,6 +116,15 @@ struct xdg_wm_base_object {
     [[nodiscard]] auto request_pong(u32 serial) -> result<void>;
 };
 
+struct toplevel_interaction_event {
+    object_id surface = 0;
+    bool resize = false;
+    u32 edges = 0;
+};
+
+using toplevel_interaction_callback = auto (*)(void* context,
+                                               const toplevel_interaction_event& event) -> void;
+
 struct popup_geometry {
     object_id parent_surface = 0;
     base::recti bounds{};
@@ -149,6 +158,12 @@ class xdg_shell_protocol {
 
     [[nodiscard]] auto toplevel_minimized(object_id surface) const noexcept -> bool;
 
+    auto set_interaction_callback(toplevel_interaction_callback callback, void* context) noexcept
+        -> void;
+
+    [[nodiscard]] auto notify_interaction(object_id toplevel_id, bool resize, u32 edges)
+        -> result<void>;
+
     [[nodiscard]] auto service() noexcept -> display_service&;
 
     [[nodiscard]] auto surface_popup_geometry(object_id popup_surface) const
@@ -174,6 +189,8 @@ class xdg_shell_protocol {
     }
 
     display_service* service_;
+    toplevel_interaction_callback interaction_callback_ = nullptr;
+    void* interaction_context_ = nullptr;
     std::vector<std::unique_ptr<xdg_wm_base_object>> wm_bases_;
     std::vector<std::unique_ptr<xdg_positioner_object>> positioners_;
     std::vector<std::unique_ptr<xdg_surface_object>> surfaces_;

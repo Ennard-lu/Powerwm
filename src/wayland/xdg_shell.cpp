@@ -172,14 +172,13 @@ auto xdg_toplevel_object::request_show_window_menu(object_id seat, u32 serial, i
 auto xdg_toplevel_object::request_move(object_id seat, u32 serial) -> result<void> {
     static_cast<void>(seat);
     static_cast<void>(serial);
-    return {};
+    return shell->notify_interaction(id, false, 0);
 }
 
 auto xdg_toplevel_object::request_resize(object_id seat, u32 serial, u32 edges) -> result<void> {
     static_cast<void>(seat);
     static_cast<void>(serial);
-    static_cast<void>(edges);
-    return {};
+    return shell->notify_interaction(id, true, edges);
 }
 
 auto xdg_toplevel_object::request_set_max_size(i32 width, i32 height) -> result<void> {
@@ -387,6 +386,27 @@ auto xdg_shell_protocol::create_popup(object_id id, object_id parent, object_id 
         return std::unexpected(configured.error());
     }
     return send_surface_configure(surface.id, surface.configure_serial);
+}
+
+auto xdg_shell_protocol::set_interaction_callback(toplevel_interaction_callback callback,
+                                                  void* context) noexcept -> void {
+    interaction_callback_ = callback;
+    interaction_context_ = context;
+}
+
+auto xdg_shell_protocol::notify_interaction(object_id toplevel_id, bool resize, u32 edges)
+    -> result<void> {
+    if (interaction_callback_ == nullptr) {
+        return {};
+    }
+    for (const auto& surface : surfaces_) {
+        if (surface->role == toplevel_id) {
+            interaction_callback_(interaction_context_,
+                                  {.surface = surface->surface, .resize = resize, .edges = edges});
+            return {};
+        }
+    }
+    return std::unexpected(make_error(error_code::protocol, "toplevel interaction has no surface"));
 }
 
 auto xdg_shell_protocol::send_toplevel_state(xdg_toplevel_object& toplevel,
