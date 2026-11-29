@@ -1502,8 +1502,9 @@ int main(int argc, char** argv) {
     pwm::raii<input::context> input_context;
     if (input_result) {
         input_context = pwm::raii{std::move(*input_result)};
+        std::println("input: libinput ready");
     } else {
-        std::println(stderr, "warning: libinput unavailable");
+        std::println(stderr, "warning: libinput unavailable; keyboard shortcuts are disabled");
     }
 
     wayland::surface_scene surface_scene{graphics.device.value(), output.mode.width_px(),
