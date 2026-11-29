@@ -121,6 +121,7 @@ class scene_renderer {
     u32 height_px_ = 0;
     std::vector<target_entry> targets_;
     std::vector<const texture_binding*> active_bindings_;
+    std::vector<void*> active_sets_;
     frame_statistics statistics_{};
     base::point origin_{};
 };

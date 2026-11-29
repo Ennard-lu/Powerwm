@@ -190,6 +190,7 @@ libwayland.
 - [x] xdg_popup placement from positioner anchor, gravity, offset, and size;
 - [x] `wl_surface.enter`/`leave` output events on map and unmap;
 - [x] xdg_popup grabs with popup_done when a grab is clicked outside;
+- [x] per-draw texture descriptor sets remove fixed scene texture limits;
 - [x] DRM output enumeration and per-output `wl_output`/`zxdg_output_v1` descriptors
   with layout coordinates, scale, name, and description;
 - [x] per-output DRM runtime state, Vulkan DMA-BUF image rings, framebuffers, mode

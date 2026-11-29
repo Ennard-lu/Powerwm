@@ -12,7 +12,7 @@ namespace pwm::render {
 
 namespace {
 
-constexpr u32 max_textures = 128;
+constexpr u32 max_texture_sets = 512;
 
 struct draw_constants {
     f32 viewport[2]{};
@@ -86,7 +86,7 @@ auto create_descriptor_layout(VkDevice device) -> result<VkDescriptorSetLayout> 
     VkDescriptorSetLayoutBinding binding{};
     binding.binding = 0;
     binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = max_textures;
+    binding.descriptorCount = 1;
     binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
     VkDescriptorSetLayoutCreateInfo create_info{};
@@ -107,11 +107,11 @@ auto create_descriptor_layout(VkDevice device) -> result<VkDescriptorSetLayout> 
 auto create_descriptor_pool(VkDevice device) -> result<VkDescriptorPool> {
     VkDescriptorPoolSize size{};
     size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    size.descriptorCount = max_textures;
+    size.descriptorCount = max_texture_sets;
 
     VkDescriptorPoolCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    create_info.maxSets = 1;
+    create_info.maxSets = max_texture_sets;
     create_info.poolSizeCount = 1;
     create_info.pPoolSizes = &size;
 
@@ -562,43 +562,54 @@ auto scene_renderer::create_target(void* image, u32 width_px, u32 height_px) noe
 
 auto scene_renderer::update_descriptors(std::span<const texture_binding> textures) noexcept
     -> void {
+    const VkDevice native = reinterpret_cast<VkDevice>(device_->native_handle());
+    vkResetDescriptorPool(native, reinterpret_cast<VkDescriptorPool>(descriptor_pool_), 0);
     active_bindings_.clear();
-    const u32 count =
-        textures.size() < max_textures ? static_cast<u32>(textures.size()) : max_textures;
-    for (u32 index = 0; index < count; ++index) {
-        if (textures[index].texture != nullptr && textures[index].texture->valid()) {
-            active_bindings_.push_back(&textures[index]);
+    active_sets_.clear();
+
+    auto* fallback = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
+    VkDescriptorImageInfo fallback_info{};
+    fallback_info.sampler = reinterpret_cast<VkSampler>(fallback_texture_.native_sampler());
+    fallback_info.imageView = reinterpret_cast<VkImageView>(fallback_texture_.native_view());
+    fallback_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet fallback_write{};
+    fallback_write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    fallback_write.dstSet = fallback;
+    fallback_write.dstBinding = 0;
+    fallback_write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    fallback_write.descriptorCount = 1;
+    fallback_write.pImageInfo = &fallback_info;
+    vkUpdateDescriptorSets(native, 1, &fallback_write, 0, nullptr);
+
+    for (const texture_binding& binding : textures) {
+        if (active_bindings_.size() >= max_texture_sets) {
+            break;
         }
+        if (binding.texture == nullptr || !binding.texture->valid()) {
+            continue;
+        }
+        auto set_result = allocate_descriptor_set(
+            native, reinterpret_cast<VkDescriptorPool>(descriptor_pool_),
+            reinterpret_cast<VkDescriptorSetLayout>(descriptor_layout_));
+        if (!set_result) {
+            continue;
+        }
+        const VkDescriptorSet set = *set_result;
+        VkDescriptorImageInfo image_info{};
+        image_info.sampler = reinterpret_cast<VkSampler>(binding.texture->native_sampler());
+        image_info.imageView = reinterpret_cast<VkImageView>(binding.texture->native_view());
+        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = set;
+        write.dstBinding = 0;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.descriptorCount = 1;
+        write.pImageInfo = &image_info;
+        vkUpdateDescriptorSets(native, 1, &write, 0, nullptr);
+        active_bindings_.push_back(&binding);
+        active_sets_.push_back(set);
     }
-
-    std::array<VkDescriptorImageInfo, max_textures> image_infos{};
-    for (auto& info : image_infos) {
-        info = {
-            .sampler = reinterpret_cast<VkSampler>(fallback_texture_.native_sampler()),
-            .imageView = reinterpret_cast<VkImageView>(fallback_texture_.native_view()),
-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        };
-    }
-    for (usize index = 0; index < active_bindings_.size(); ++index) {
-        image_infos[index] = {
-            .sampler =
-                reinterpret_cast<VkSampler>(active_bindings_[index]->texture->native_sampler()),
-            .imageView =
-                reinterpret_cast<VkImageView>(active_bindings_[index]->texture->native_view()),
-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        };
-    }
-
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
-    write.dstBinding = 0;
-    write.dstArrayElement = 0;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.descriptorCount = max_textures;
-    write.pImageInfo = image_infos.data();
-    vkUpdateDescriptorSets(reinterpret_cast<VkDevice>(device_->native_handle()), 1, &write, 0,
-                           nullptr);
 }
 
 auto scene_renderer::set_scissor(base::recti rect) noexcept -> bool {
@@ -657,16 +668,21 @@ auto scene_renderer::draw_quad(const scene::node& target, base::recti clip, f32 
     constants.color[2] = source.blue;
     constants.color[3] = source.alpha;
 
+    VkDescriptorSet texture_set = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
     if (!shadow && style.texture != 0) {
         for (usize index = 0; index < active_bindings_.size(); ++index) {
             if (active_bindings_[index]->id == style.texture) {
-                constants.texture_index = static_cast<i32>(index);
+                constants.texture_index = 0;
+                texture_set = reinterpret_cast<VkDescriptorSet>(active_sets_[index]);
                 break;
             }
         }
     }
 
     const VkCommandBuffer command = reinterpret_cast<VkCommandBuffer>(command_.native_handle());
+    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            reinterpret_cast<VkPipelineLayout>(pipeline_layout_), 0, 1,
+                            &texture_set, 0, nullptr);
     vkCmdPushConstants(command, reinterpret_cast<VkPipelineLayout>(pipeline_layout_),
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        sizeof(constants), &constants);
@@ -750,11 +766,6 @@ auto scene_renderer::record_draws(void* command_buffer, const scene::node& root,
     const VkCommandBuffer command = reinterpret_cast<VkCommandBuffer>(command_buffer);
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
                       reinterpret_cast<VkPipeline>(pipeline_));
-    const VkDescriptorSet descriptor_set = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
-    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                            reinterpret_cast<VkPipelineLayout>(pipeline_layout_), 0, 1,
-                            &descriptor_set, 0, nullptr);
-
     const VkViewport viewport{0.0F, 0.0F, static_cast<f32>(width_px_), static_cast<f32>(height_px_),
                               0.0F, 1.0F};
     vkCmdSetViewport(command, 0, 1, &viewport);

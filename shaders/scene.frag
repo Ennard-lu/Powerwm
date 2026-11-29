@@ -5,7 +5,7 @@ layout(location = 1) in vec2 fragment_local;
 
 layout(location = 0) out vec4 out_color;
 
-layout(set = 0, binding = 0) uniform sampler2D textures[64];
+layout(set = 0, binding = 0) uniform sampler2D textures[1];
 
 layout(push_constant) uniform draw_constants {
     vec2 viewport;
@@ -31,20 +31,20 @@ vec4 sample_texture(vec2 uv) {
         return draw.color;
     }
     if (draw.blur_radius <= 0.0) {
-        return texture(textures[draw.texture_index], uv);
+        return texture(textures[0], uv);
     }
 
-    const vec2 texel = vec2(1.0) / vec2(textureSize(textures[draw.texture_index], 0));
+    const vec2 texel = vec2(1.0) / vec2(textureSize(textures[0], 0));
     const vec2 step_size = texel * draw.blur_radius;
-    vec4 result = texture(textures[draw.texture_index], uv) * 0.2270270270;
-    result += texture(textures[draw.texture_index], uv + step_size * vec2(1.0, 0.0)) * 0.1945945946;
-    result += texture(textures[draw.texture_index], uv - step_size * vec2(1.0, 0.0)) * 0.1945945946;
-    result += texture(textures[draw.texture_index], uv + step_size * vec2(0.0, 1.0)) * 0.1216216216;
-    result += texture(textures[draw.texture_index], uv - step_size * vec2(0.0, 1.0)) * 0.1216216216;
-    result += texture(textures[draw.texture_index], uv + step_size) * 0.0540540541;
-    result += texture(textures[draw.texture_index], uv - step_size) * 0.0540540541;
-    result += texture(textures[draw.texture_index], uv + step_size * vec2(1.0, -1.0)) * 0.0162162162;
-    result += texture(textures[draw.texture_index], uv + step_size * vec2(-1.0, 1.0)) * 0.0162162162;
+    vec4 result = texture(textures[0], uv) * 0.2270270270;
+    result += texture(textures[0], uv + step_size * vec2(1.0, 0.0)) * 0.1945945946;
+    result += texture(textures[0], uv - step_size * vec2(1.0, 0.0)) * 0.1945945946;
+    result += texture(textures[0], uv + step_size * vec2(0.0, 1.0)) * 0.1216216216;
+    result += texture(textures[0], uv - step_size * vec2(0.0, 1.0)) * 0.1216216216;
+    result += texture(textures[0], uv + step_size) * 0.0540540541;
+    result += texture(textures[0], uv - step_size) * 0.0540540541;
+    result += texture(textures[0], uv + step_size * vec2(1.0, -1.0)) * 0.0162162162;
+    result += texture(textures[0], uv + step_size * vec2(-1.0, 1.0)) * 0.0162162162;
     return result;
 }
 

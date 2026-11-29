@@ -123,8 +123,9 @@ pre-1.0 `0.x.y` convention.
   read keyboards even when `/dev/input` nodes have no user ACL.
 - Keyboard keymaps are compiled with xkbcommon using `XKB_DEFAULT_LAYOUT/VARIANT/OPTIONS`,
   and modifier state is delivered to clients on every change.
-- Scene texture capacity raised from 64 to 128 to avoid white fallback blocks when many
-  windows/sub-surfaces are open.
+- Scene rendering binds one descriptor set per draw instead of a fixed texture array, and
+  allocates up to 512 sets per frame, removing the fixed texture-slot limit and white
+  fallback blocks.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the
