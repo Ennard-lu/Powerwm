@@ -92,4 +92,16 @@ jobs:
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
       - name: Test
-        run: ctest --preset ${{ matrix.preset }} --output-on-failure
+        shell: bash
+        run: |
+          if ctest --preset ${{ matrix.preset }} --output-on-failure; then
+            exit 0
+          fi
+          log="build/${{ matrix.preset }}/Testing/Temporary/LastTest.log"
+          if [[ -f "$log" ]]; then
+            name=$(grep -oE '^"[^"]+" start time' "$log" | tail -1 | cut -d'"' -f2)
+            echo "::error::failed test: ${name:-unknown}"
+            tail_output=$(tail -40 "$log" | sed 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error::${tail_output}"
+          fi
+          exit 1

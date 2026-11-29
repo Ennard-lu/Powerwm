@@ -567,7 +567,14 @@ auto scene_renderer::update_descriptors(std::span<const texture_binding> texture
     active_bindings_.clear();
     active_sets_.clear();
 
-    auto* fallback = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
+    auto fallback_result =
+        allocate_descriptor_set(native, reinterpret_cast<VkDescriptorPool>(descriptor_pool_),
+                                reinterpret_cast<VkDescriptorSetLayout>(descriptor_layout_));
+    if (!fallback_result) {
+        return;
+    }
+    const VkDescriptorSet fallback = *fallback_result;
+    descriptor_set_ = reinterpret_cast<void*>(fallback);
     VkDescriptorImageInfo fallback_info{};
     fallback_info.sampler = reinterpret_cast<VkSampler>(fallback_texture_.native_sampler());
     fallback_info.imageView = reinterpret_cast<VkImageView>(fallback_texture_.native_view());
