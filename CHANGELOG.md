@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `xdg_wm_dialog_v1` modal dialogs, `ext_foreign_toplevel_list_v1` handles with
+  title/app_id/identifier/closed events tracking xdg toplevel lifecycle, and
+  `xdg_session_manager_v1` sessions with created/restored/replaced bookkeeping.
 - Added `wp_cursor_shape_manager_v1` devices with shape state,
   `wp_single_pixel_buffer_manager_v1` server-side RGBA buffers, `wp_commit_timing_manager_v1`
   timers, and `wp_tearing_control_manager_v1` presentation hints.

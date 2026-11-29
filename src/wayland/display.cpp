@@ -13,6 +13,16 @@ namespace pwm::wayland {
 
 display_service::display_service(connection& connection) noexcept
     : connection_(&connection), display_{this}, core_{*this}, xdg_{*this} {
+    xdg_.set_toplevel_callback(on_xdg_toplevel_event, this);
+}
+
+auto display_service::on_xdg_toplevel_event(void* context, const toplevel_event& event) -> void {
+    auto* self = static_cast<display_service*>(context);
+    if (event.closed) {
+        self->core_.close_foreign_toplevel(event.toplevel);
+        return;
+    }
+    static_cast<void>(self->core_.announce_foreign_toplevel(event.toplevel, event.surface));
 }
 
 auto display_service::start() -> result<void> {
@@ -106,6 +116,9 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("wp_single_pixel_buffer_manager_v1", 1);
     add_global("wp_commit_timing_manager_v1", 1);
     add_global("wp_tearing_control_manager_v1", 1);
+    add_global("xdg_wm_dialog_v1", 1);
+    add_global("ext_foreign_toplevel_list_v1", 1);
+    add_global("xdg_session_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -644,6 +657,14 @@ auto display_service::tearing_hint(object_id control) const -> std::optional<u32
 
 auto display_service::commit_timer(object_id timer) const -> std::optional<u64> {
     return core_.commit_timer(timer);
+}
+
+auto display_service::toplevel_listings() const -> std::vector<toplevel_listing> {
+    return xdg_.toplevel_listings();
+}
+
+auto display_service::dialog_modal(object_id dialog) const -> std::optional<bool> {
+    return core_.dialog_modal(dialog);
 }
 
 auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,

@@ -577,6 +577,77 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct xdg_dialog_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id toplevel = 0;
+    bool modal = false;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_modal() -> result<void>;
+    [[nodiscard]] auto request_unset_modal() -> result<void>;
+};
+
+struct xdg_wm_dialog_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_xdg_dialog(object_id dialog, object_id toplevel) -> result<void>;
+};
+
+struct foreign_toplevel_handle_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id toplevel = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct foreign_toplevel_list_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    bool stopped = false;
+
+    [[nodiscard]] auto request_stop() -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct toplevel_session_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id toplevel = 0;
+    std::string name;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_rename(std::string_view name) -> result<void>;
+};
+
+struct session_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 next_toplevel_id = 1;
+    std::vector<std::string> names;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_remove() -> result<void>;
+    [[nodiscard]] auto request_add_toplevel(object_id toplevel_session, object_id toplevel,
+                                            std::string_view name) -> result<void>;
+    [[nodiscard]] auto request_restore_toplevel(object_id toplevel_session, object_id toplevel,
+                                                std::string_view name) -> result<void>;
+    [[nodiscard]] auto request_remove_toplevel(std::string_view name) -> result<void>;
+};
+
+struct session_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_session(object_id session, u32 reason,
+                                           std::string_view session_id) -> result<void>;
+};
+
 struct tablet_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -939,6 +1010,13 @@ class core_protocol {
 
     [[nodiscard]] auto commit_timer(object_id timer) const -> std::optional<u64>;
 
+    [[nodiscard]] auto dialog_modal(object_id dialog) const -> std::optional<bool>;
+
+    [[nodiscard]] auto announce_foreign_toplevel(object_id toplevel, object_id surface)
+        -> result<void>;
+
+    auto close_foreign_toplevel(object_id toplevel) noexcept -> void;
+
     [[nodiscard]] auto keyboards() const noexcept -> std::span<const object_id>;
 
     [[nodiscard]] auto pointers() const noexcept -> std::span<const object_id>;
@@ -1013,6 +1091,10 @@ class core_protocol {
     friend struct exported_object;
     friend struct imported_object;
     friend struct tablet_manager_object;
+    friend struct xdg_wm_dialog_object;
+    friend struct foreign_toplevel_list_object;
+    friend struct session_manager_object;
+    friend struct session_object;
     friend struct gesture_manager_object;
     friend struct cursor_shape_manager_object;
     friend struct single_pixel_buffer_manager_object;
@@ -1032,6 +1114,8 @@ class core_protocol {
     friend struct input_method_context_object;
     friend struct input_panel_manager_object;
 
+    [[nodiscard]] auto send_foreign_handle(foreign_toplevel_list_object& list, object_id toplevel,
+                                           object_id surface) -> result<void>;
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
     [[nodiscard]] auto send_seat_events(object_id id, u32 version) -> result<void>;
@@ -1120,6 +1204,13 @@ class core_protocol {
     std::vector<std::unique_ptr<session_lock_manager_object>> session_lock_managers_;
     std::vector<std::unique_ptr<session_lock_object>> session_locks_;
     std::vector<std::unique_ptr<session_lock_surface_object>> session_lock_surfaces_;
+    std::vector<std::unique_ptr<xdg_wm_dialog_object>> xdg_wm_dialogs_;
+    std::vector<std::unique_ptr<xdg_dialog_object>> xdg_dialogs_;
+    std::vector<std::unique_ptr<foreign_toplevel_list_object>> foreign_toplevel_lists_;
+    std::vector<std::unique_ptr<foreign_toplevel_handle_object>> foreign_toplevel_handles_;
+    std::vector<std::unique_ptr<session_manager_object>> session_managers_;
+    std::vector<std::unique_ptr<session_object>> sessions_;
+    std::vector<std::unique_ptr<toplevel_session_object>> toplevel_sessions_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

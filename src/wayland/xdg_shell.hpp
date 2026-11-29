@@ -125,6 +125,21 @@ struct toplevel_interaction_event {
 using toplevel_interaction_callback = auto (*)(void* context,
                                                const toplevel_interaction_event& event) -> void;
 
+struct toplevel_event {
+    object_id toplevel = 0;
+    object_id surface = 0;
+    bool closed = false;
+};
+
+using toplevel_event_callback = auto (*)(void* context, const toplevel_event& event) -> void;
+
+struct toplevel_listing {
+    object_id id = 0;
+    object_id surface = 0;
+    std::string title;
+    std::string app_id;
+};
+
 struct popup_geometry {
     object_id parent_surface = 0;
     base::recti bounds{};
@@ -161,8 +176,14 @@ class xdg_shell_protocol {
     auto set_interaction_callback(toplevel_interaction_callback callback, void* context) noexcept
         -> void;
 
+    auto set_toplevel_callback(toplevel_event_callback callback, void* context) noexcept -> void;
+
+    [[nodiscard]] auto toplevel_listings() const -> std::vector<toplevel_listing>;
+
     [[nodiscard]] auto notify_interaction(object_id toplevel_id, bool resize, u32 edges)
         -> result<void>;
+
+    auto notify_toplevel_closed(object_id toplevel_id) -> void;
 
     [[nodiscard]] auto service() noexcept -> display_service&;
 
@@ -191,6 +212,8 @@ class xdg_shell_protocol {
     display_service* service_;
     toplevel_interaction_callback interaction_callback_ = nullptr;
     void* interaction_context_ = nullptr;
+    toplevel_event_callback toplevel_callback_ = nullptr;
+    void* toplevel_context_ = nullptr;
     std::vector<std::unique_ptr<xdg_wm_base_object>> wm_bases_;
     std::vector<std::unique_ptr<xdg_positioner_object>> positioners_;
     std::vector<std::unique_ptr<xdg_surface_object>> surfaces_;

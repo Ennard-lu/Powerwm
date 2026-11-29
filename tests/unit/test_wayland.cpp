@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
 #include <filesystem>
+#include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
@@ -30,6 +31,7 @@
 #include <print>
 #include <relative_pointer_bindings.hpp>
 #include <session_lock_bindings.hpp>
+#include <session_management_bindings.hpp>
 #include <span>
 #include <string_view>
 #include <tablet_bindings.hpp>
@@ -3516,6 +3518,153 @@ auto test_desktop_protocols() -> bool {
            text_done == 1;
 }
 
+auto test_staging_extensions() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-staging.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 xdg_global = display.add_global("xdg_wm_base", 1);
+    const u32 dialog_global = display.add_global("xdg_wm_dialog_v1", 1);
+    const u32 foreign_global = display.add_global("ext_foreign_toplevel_list_v1", 1);
+    const u32 session_global = display.add_global("xdg_session_manager_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(xdg_global, "xdg_wm_base", 1, 4);
+    bind_global(dialog_global, "xdg_wm_dialog_v1", 1, 5);
+    bind_global(foreign_global, "ext_foreign_toplevel_list_v1", 1, 6);
+    bind_global(session_global, "xdg_session_manager_v1", 1, 7);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 2));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(12, 1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 1));
+    static_cast<void>(requests.write_new_id(13));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.write_string(""));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(13, 2));
+    static_cast<void>(requests.write_new_id(14));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.write_string("main"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(13, 3));
+    static_cast<void>(requests.write_new_id(15));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.write_string("second"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(14, 1));
+    static_cast<void>(requests.write_string("renamed"));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    for (const object_id id : {6U, 7U, 8U, 9U, 10U, 12U, 13U, 14U, 15U}) {
+        if (server.objects().find(id) == nullptr) {
+            return false;
+        }
+    }
+    if (display.dialog_modal(12) != true) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    object_id handle = 0;
+    std::string identifier;
+    pwm::u32 handle_done = 0;
+    pwm::u32 created = 0;
+    std::string created_id;
+    pwm::u32 restored = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 6 && header->opcode == 0) {
+            auto event = generated::ext_foreign_toplevel_list_v1::event_toplevel::decode(reader);
+            if (!event) {
+                return false;
+            }
+            handle = std::get<0>(event->arguments);
+        } else if (header->object == handle && header->opcode == 4) {
+            auto event =
+                generated::ext_foreign_toplevel_handle_v1::event_identifier::decode(reader);
+            if (!event) {
+                return false;
+            }
+            identifier = std::get<0>(event->arguments);
+        } else if (header->object == handle && header->opcode == 1) {
+            ++handle_done;
+        } else if (header->object == 13 && header->opcode == 0) {
+            auto event = generated::xdg_session_v1::event_created::decode(reader);
+            if (!event) {
+                return false;
+            }
+            created_id = std::get<0>(event->arguments);
+            ++created;
+        } else if (header->object == 15 && header->opcode == 0) {
+            ++restored;
+        }
+        offset += header->size;
+    }
+    return handle != 0 && identifier == "powerwm-toplevel-10" && handle_done == 1 && created == 1 &&
+           created_id == "powerwm-session-13" && restored == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -3706,6 +3855,10 @@ int main() {
     }
     if (!test_xdg_foreign()) {
         std::println(stderr, "xdg-foreign test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_staging_extensions()) {
+        std::println(stderr, "staging extension test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

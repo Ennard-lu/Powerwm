@@ -142,6 +142,7 @@ auto xdg_positioner_object::request_set_parent_configure(u32 serial) -> result<v
 }
 
 auto xdg_toplevel_object::request_destroy() -> result<void> {
+    shell->notify_toplevel_closed(id);
     return shell->service().destroy_object(id);
 }
 
@@ -361,7 +362,15 @@ auto xdg_shell_protocol::create_toplevel(object_id id, xdg_surface_object& surfa
     if (auto configured = send_toplevel_configure(id, 0, 0); !configured) {
         return std::unexpected(configured.error());
     }
-    return send_surface_configure(surface.id, surface.configure_serial);
+    if (auto configured = send_surface_configure(surface.id, surface.configure_serial);
+        !configured) {
+        return std::unexpected(configured.error());
+    }
+    if (toplevel_callback_ != nullptr) {
+        toplevel_callback_(toplevel_context_,
+                           {.toplevel = id, .surface = surface.id, .closed = false});
+    }
+    return {};
 }
 
 auto xdg_shell_protocol::create_popup(object_id id, object_id parent, object_id positioner,
@@ -392,6 +401,45 @@ auto xdg_shell_protocol::set_interaction_callback(toplevel_interaction_callback 
                                                   void* context) noexcept -> void {
     interaction_callback_ = callback;
     interaction_context_ = context;
+}
+
+auto xdg_shell_protocol::set_toplevel_callback(toplevel_event_callback callback,
+                                               void* context) noexcept -> void {
+    toplevel_callback_ = callback;
+    toplevel_context_ = context;
+}
+
+auto xdg_shell_protocol::notify_toplevel_closed(object_id toplevel_id) -> void {
+    if (toplevel_callback_ == nullptr) {
+        return;
+    }
+    for (const auto& surface : surfaces_) {
+        if (surface->role == toplevel_id) {
+            toplevel_callback_(
+                toplevel_context_,
+                {.toplevel = toplevel_id, .surface = surface->surface, .closed = true});
+            return;
+        }
+    }
+}
+
+auto xdg_shell_protocol::toplevel_listings() const -> std::vector<toplevel_listing> {
+    std::vector<toplevel_listing> listings;
+    listings.reserve(toplevels_.size());
+    for (const auto& toplevel : toplevels_) {
+        object_id surface = 0;
+        for (const auto& candidate : surfaces_) {
+            if (candidate->role == toplevel->id) {
+                surface = candidate->surface;
+                break;
+            }
+        }
+        listings.push_back({.id = toplevel->id,
+                            .surface = surface,
+                            .title = toplevel->title,
+                            .app_id = toplevel->app_id});
+    }
+    return listings;
 }
 
 auto xdg_shell_protocol::notify_interaction(object_id toplevel_id, bool resize, u32 edges)

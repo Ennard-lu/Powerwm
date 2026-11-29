@@ -267,6 +267,10 @@ class display_service {
 
     [[nodiscard]] auto commit_timer(object_id timer) const -> std::optional<u64>;
 
+    [[nodiscard]] auto toplevel_listings() const -> std::vector<toplevel_listing>;
+
+    [[nodiscard]] auto dialog_modal(object_id dialog) const -> std::optional<bool>;
+
     auto set_dma_buf_device(std::span<const std::byte> device) -> void;
 
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
@@ -410,6 +414,8 @@ class display_service {
   private:
     friend struct display_object;
     friend struct registry_object;
+
+    static auto on_xdg_toplevel_event(void* context, const toplevel_event& event) -> void;
 
     connection* connection_;
     display_object display_;

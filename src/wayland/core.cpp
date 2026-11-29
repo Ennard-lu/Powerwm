@@ -9,6 +9,7 @@
 #include <commit_timing_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
+#include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
@@ -22,6 +23,7 @@
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
 #include <session_lock_bindings.hpp>
+#include <session_management_bindings.hpp>
 #include <single_pixel_buffer_bindings.hpp>
 #include <string_view>
 #include <tablet_bindings.hpp>
@@ -34,6 +36,7 @@
 #include <wayland_bindings.hpp>
 #include <xdg_activation_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
+#include <xdg_dialog_bindings.hpp>
 #include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
 
@@ -644,6 +647,238 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto xdg_dialog_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto xdg_dialog_object::request_set_modal() -> result<void> {
+    modal = true;
+    return {};
+}
+
+auto xdg_dialog_object::request_unset_modal() -> result<void> {
+    modal = false;
+    return {};
+}
+
+auto xdg_wm_dialog_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto xdg_wm_dialog_object::request_get_xdg_dialog(object_id dialog, object_id toplevel)
+    -> result<void> {
+    for (const auto& entry : core->xdg_dialogs_) {
+        if (entry->toplevel == toplevel) {
+            return std::unexpected(
+                make_error(error_code::protocol, "toplevel already has an xdg dialog"));
+        }
+    }
+    auto* object = core->store(core->xdg_dialogs_, xdg_dialog_object{core, dialog, toplevel});
+    return add_object<xdg_dialog_object, generated::xdg_dialog_v1>(
+        core->service().connection_ref().objects(), dialog, *object);
+}
+
+auto foreign_toplevel_handle_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto foreign_toplevel_list_object::request_stop() -> result<void> {
+    stopped = true;
+    return {};
+}
+
+auto foreign_toplevel_list_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_session_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_session_object::request_rename(std::string_view value) -> result<void> {
+    name = value;
+    return {};
+}
+
+auto session_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_object::request_remove() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_object::request_add_toplevel(object_id toplevel_session, object_id toplevel,
+                                          std::string_view name) -> result<void> {
+    if (std::ranges::find(names, name) != names.end()) {
+        return std::unexpected(make_error(error_code::protocol, "session name is in use"));
+    }
+    names.emplace_back(name);
+    auto* object =
+        core->store(core->toplevel_sessions_,
+                    toplevel_session_object{core, toplevel_session, toplevel, std::string{name}});
+    return add_object<toplevel_session_object, generated::xdg_toplevel_session_v1>(
+        core->service().connection_ref().objects(), toplevel_session, *object);
+}
+
+auto session_object::request_restore_toplevel(object_id toplevel_session, object_id toplevel,
+                                              std::string_view name) -> result<void> {
+    if (auto added = request_add_toplevel(toplevel_session, toplevel, name); !added) {
+        return added;
+    }
+    generated::xdg_toplevel_session_v1::event_restored event{};
+    protocol_writer writer;
+    if (auto encoded = generated::xdg_toplevel_session_v1::event_restored::encode(
+            writer, toplevel_session, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto session_object::request_remove_toplevel(std::string_view name) -> result<void> {
+    std::erase_if(names, [name](const std::string& entry) { return entry == name; });
+    return {};
+}
+
+auto session_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto session_manager_object::request_get_session(object_id session, u32 reason,
+                                                 std::string_view session_id) -> result<void> {
+    static_cast<void>(reason);
+    static_cast<void>(session_id);
+    auto* object = core->store(core->sessions_, session_object{core, session});
+    if (auto added = add_object<session_object, generated::xdg_session_v1>(
+            core->service().connection_ref().objects(), session, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::xdg_session_v1::event_created event{};
+    const std::string identifier = "powerwm-session-" + std::to_string(session);
+    std::get<0>(event.arguments) = std::string_view{identifier};
+    protocol_writer writer;
+    if (auto encoded = generated::xdg_session_v1::event_created::encode(writer, session, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto core_protocol::send_foreign_handle(foreign_toplevel_list_object& list, object_id toplevel,
+                                        object_id surface) -> result<void> {
+    const object_id handle = next_server_id_++;
+    auto* entry = store(foreign_toplevel_handles_,
+                        foreign_toplevel_handle_object{this, handle, toplevel, surface});
+    if (auto added =
+            add_object<foreign_toplevel_handle_object, generated::ext_foreign_toplevel_handle_v1>(
+                service_->connection_ref().objects(), handle, *entry, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+
+    generated::ext_foreign_toplevel_list_v1::event_toplevel added_event{};
+    std::get<0>(added_event.arguments) = handle;
+    protocol_writer added_writer;
+    if (auto encoded = generated::ext_foreign_toplevel_list_v1::event_toplevel::encode(
+            added_writer, list.id, added_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(added_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    std::string title;
+    std::string app_id;
+    for (const auto& listing : service_->toplevel_listings()) {
+        if (listing.id == toplevel) {
+            title = listing.title;
+            app_id = listing.app_id;
+            break;
+        }
+    }
+    generated::ext_foreign_toplevel_handle_v1::event_title title_event{};
+    std::get<0>(title_event.arguments) = std::string_view{title};
+    protocol_writer title_writer;
+    if (auto encoded = generated::ext_foreign_toplevel_handle_v1::event_title::encode(
+            title_writer, handle, title_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(title_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_foreign_toplevel_handle_v1::event_app_id app_id_event{};
+    std::get<0>(app_id_event.arguments) = std::string_view{app_id};
+    protocol_writer app_id_writer;
+    if (auto encoded = generated::ext_foreign_toplevel_handle_v1::event_app_id::encode(
+            app_id_writer, handle, app_id_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(app_id_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_foreign_toplevel_handle_v1::event_identifier identifier_event{};
+    const std::string identifier = "powerwm-toplevel-" + std::to_string(toplevel);
+    std::get<0>(identifier_event.arguments) = std::string_view{identifier};
+    protocol_writer identifier_writer;
+    if (auto encoded = generated::ext_foreign_toplevel_handle_v1::event_identifier::encode(
+            identifier_writer, handle, identifier_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(identifier_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    generated::ext_foreign_toplevel_handle_v1::event_done done_event{};
+    protocol_writer done_writer;
+    if (auto encoded = generated::ext_foreign_toplevel_handle_v1::event_done::encode(
+            done_writer, handle, done_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(done_writer);
+}
+
+auto core_protocol::announce_foreign_toplevel(object_id toplevel, object_id surface)
+    -> result<void> {
+    for (const auto& list : foreign_toplevel_lists_) {
+        if (list->stopped) {
+            continue;
+        }
+        if (auto sent = send_foreign_handle(*list, toplevel, surface); !sent) {
+            return sent;
+        }
+    }
+    return {};
+}
+
+auto core_protocol::close_foreign_toplevel(object_id toplevel) noexcept -> void {
+    std::vector<object_id> handles;
+    for (const auto& handle : foreign_toplevel_handles_) {
+        if (handle->toplevel == toplevel) {
+            handles.push_back(handle->id);
+        }
+    }
+    for (const object_id handle : handles) {
+        generated::ext_foreign_toplevel_handle_v1::event_closed event{};
+        protocol_writer writer;
+        if (auto encoded = generated::ext_foreign_toplevel_handle_v1::event_closed::encode(
+                writer, handle, event);
+            encoded) {
+            static_cast<void>(service_->queue_event(writer));
+        }
+        static_cast<void>(service_->destroy_object(handle));
+        static_cast<void>(discard_entry(foreign_toplevel_handles_, handle));
+    }
 }
 
 auto tablet_object::request_destroy() -> result<void> {
@@ -2034,6 +2269,31 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::xdg_wm_dialog_v1::name) {
+        auto* object = store(xdg_wm_dialogs_, xdg_wm_dialog_object{this, id});
+        return add_object<xdg_wm_dialog_object, generated::xdg_wm_dialog_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_foreign_toplevel_list_v1::name) {
+        auto* object = store(foreign_toplevel_lists_, foreign_toplevel_list_object{this, id});
+        if (auto added =
+                add_object<foreign_toplevel_list_object, generated::ext_foreign_toplevel_list_v1>(
+                    service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        for (const auto& listing : service_->toplevel_listings()) {
+            if (auto sent = send_foreign_handle(*object, listing.id, listing.surface); !sent) {
+                return sent;
+            }
+        }
+        return {};
+    }
+    if (interface == generated::xdg_session_manager_v1::name) {
+        auto* object = store(session_managers_, session_manager_object{this, id});
+        return add_object<session_manager_object, generated::xdg_session_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::wp_cursor_shape_manager_v1::name) {
         auto* object = store(cursor_shape_managers_, cursor_shape_manager_object{this, id});
         return add_object<cursor_shape_manager_object, generated::wp_cursor_shape_manager_v1>(
@@ -2383,6 +2643,13 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(commit_timers_, id));
     static_cast<void>(discard_entry(tearing_managers_, id));
     static_cast<void>(discard_entry(tearing_controls_, id));
+    static_cast<void>(discard_entry(xdg_wm_dialogs_, id));
+    static_cast<void>(discard_entry(xdg_dialogs_, id));
+    static_cast<void>(discard_entry(foreign_toplevel_lists_, id));
+    static_cast<void>(discard_entry(foreign_toplevel_handles_, id));
+    static_cast<void>(discard_entry(session_managers_, id));
+    static_cast<void>(discard_entry(sessions_, id));
+    static_cast<void>(discard_entry(toplevel_sessions_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -2529,6 +2796,15 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::dialog_modal(object_id dialog) const -> std::optional<bool> {
+    for (const auto& entry : xdg_dialogs_) {
+        if (entry->id == dialog) {
+            return entry->modal;
         }
     }
     return std::nullopt;
