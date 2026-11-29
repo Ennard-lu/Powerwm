@@ -65,6 +65,8 @@ Working today:
 - `linux-dmabuf-v1` with Vulkan DMA-BUF import for surface rendering
 - `wlr-layer-shell-unstable-v1` panels, bars, and overlays
 - external-only output selection via `POWERWM_OUTPUT_CONNECTOR`
+- debug terminal launching: Super+Enter spawns `alacritty`; `POWERWM_TERMINAL`,
+  `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize it
 - coroutine `task<T>` client sessions, page-flip frame callbacks, buffer release,
   primary selection, object-id/version validation, pending/current surface state, and
   deterministic wire/XML fuzzing, steady-state object reclamation, xdg_popup placement,

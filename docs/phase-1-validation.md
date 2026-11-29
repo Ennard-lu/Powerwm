@@ -111,6 +111,7 @@ resume worked, and all 1200 frames completed.
 | Qt6 client | pass, 500x350 shm window |
 | Alacritty client | pass on external output, multiple surfaces committed |
 | External-only mode | `POWERWM_OUTPUT_CONNECTOR=<id>` drives one connector without touching the internal panel |
+| Debug terminal launch | pass, `POWERWM_TERMINAL_ON_START=1` spawned Alacritty which connected and committed |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |
 | Resident memory | pass, 21144 KB constant across 1500 GTK4 frames |

@@ -21,6 +21,8 @@
 #include <wayland/display.hpp>
 #include <wayland/surface_scene.hpp>
 
+#include <spawn.h>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -38,6 +40,8 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+
+extern char** environ;
 
 namespace {
 
@@ -133,6 +137,8 @@ struct compositor_state {
     std::optional<clipboard_source> clipboard;
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
+    std::string socket_path;
+    bool super_pressed = false;
     pwm::u32 next_client = 1;
     bool session_enabled = false;
     bool waiting_for_flip = false;
@@ -679,6 +685,35 @@ auto find_client(compositor_state& state, pwm::u32 index) -> client_session* {
     return nullptr;
 }
 
+auto launch_terminal(const compositor_state& state) -> void {
+    const char* configured = std::getenv("POWERWM_TERMINAL");
+    const std::string terminal = configured != nullptr ? configured : "alacritty";
+    const char* command = std::getenv("POWERWM_TERMINAL_COMMAND");
+    static_cast<void>(::setenv("WAYLAND_DISPLAY", state.socket_path.c_str(), 1));
+    if (std::getenv("XDG_RUNTIME_DIR") == nullptr) {
+        static_cast<void>(::setenv("XDG_RUNTIME_DIR", "/tmp/powerwm-xdg", 1));
+    }
+    static_cast<void>(::setenv("WINIT_UNIX_BACKEND", "wayland", 1));
+
+    std::vector<std::string> arguments{terminal};
+    if (command != nullptr && command[0] != '\0') {
+        arguments.insert(arguments.end(), {"-e", "sh", "-c", command});
+    }
+    std::vector<char*> argv;
+    argv.reserve(arguments.size() + 1);
+    for (std::string& argument : arguments) {
+        argv.push_back(argument.data());
+    }
+    argv.push_back(nullptr);
+
+    pid_t pid = -1;
+    if (::posix_spawnp(&pid, terminal.c_str(), nullptr, nullptr, argv.data(), environ) != 0) {
+        std::println(stderr, "failed to launch terminal {}", terminal);
+        return;
+    }
+    std::println("launched terminal {} pid={}", terminal, pid);
+}
+
 auto on_input_event(void* context, event::poll_event) -> void {
     auto& state = *static_cast<compositor_state*>(context);
     if (auto dispatched = state.input->dispatch(); !dispatched) {
@@ -687,6 +722,12 @@ auto on_input_event(void* context, event::poll_event) -> void {
     }
     while (auto input_event = state.input->next_event()) {
         if (input_event->type == input::input_event_type::keyboard_key) {
+            if (input_event->key_code == 125 || input_event->key_code == 126) {
+                state.super_pressed = input_event->pressed;
+            }
+            if (input_event->pressed && state.super_pressed && input_event->key_code == 28) {
+                launch_terminal(state);
+            }
             for (const auto& session : state.clients) {
                 if (session->closed) {
                     continue;
@@ -1476,9 +1517,13 @@ int main(int argc, char** argv) {
     state.timer = &timer.value();
     state.session_enabled = session == nullptr || session->is_enabled();
     state.frame_count = *frame_count;
+    state.socket_path = socket_path;
     state.cursor_x = static_cast<pwm::f64>(output.mode.width_px()) / 2.0;
     state.cursor_y = static_cast<pwm::f64>(output.mode.height_px()) / 2.0;
 
+    if (std::getenv("POWERWM_TERMINAL_ON_START") != nullptr) {
+        launch_terminal(state);
+    }
     require_value(run_loop(state));
     std::println("presented {} frames", state.frame);
 
