@@ -68,7 +68,8 @@ Working today:
 - debug terminal launching: Super+Enter or F11 spawns `alacritty -e zsh`; Super+M or F12
   exits; omitting the frame count runs until exit; `POWERWM_TERMINAL`,
   `POWERWM_TERMINAL_COMMAND`, and `POWERWM_TERMINAL_ON_START` customize the terminal;
-  `kill -USR1 <pid>` exits and `kill -USR2 <pid>` opens a terminal from another TTY
+  `POWERWM_TIMEOUT_SECONDS=<n>` auto-exits after n seconds; `kill -USR1 <pid>` exits
+  and `kill -USR2 <pid>` opens a terminal from another TTY
 - coroutine `task<T>` client sessions, page-flip frame callbacks, buffer release,
   primary selection, object-id/version validation, pending/current surface state, and
   deterministic wire/XML fuzzing, steady-state object reclamation, xdg_popup placement,

@@ -150,6 +150,8 @@ struct compositor_state {
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
     std::string socket_path;
+    std::chrono::steady_clock::time_point deadline{};
+    bool has_deadline = false;
     std::optional<pwm::u32> connector_filter;
     bool super_pressed = false;
     pwm::u32 next_client = 1;
@@ -1233,6 +1235,11 @@ auto on_timer(void* context, event::poll_event) -> void {
         }
     }
 
+    if (state.has_deadline && std::chrono::steady_clock::now() >= state.deadline) {
+        std::println("timeout reached; exiting");
+        state.running = false;
+        return;
+    }
     if (exit_requested != 0) {
         state.running = false;
         return;
@@ -1570,6 +1577,18 @@ int main(int argc, char** argv) {
     state.frame_count = *frame_count;
     state.socket_path = socket_path;
     state.connector_filter = connector_filter;
+    if (const char* raw_timeout = std::getenv("POWERWM_TIMEOUT_SECONDS"); raw_timeout != nullptr) {
+        pwm::u32 seconds = 0;
+        const std::string_view text{raw_timeout};
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), seconds);
+        if (error == std::errc{} && end == text.data() + text.size() && seconds > 0) {
+            state.deadline = std::chrono::steady_clock::now() + std::chrono::seconds{seconds};
+            state.has_deadline = true;
+            std::println("timeout enabled: {} seconds", seconds);
+        } else {
+            pwm::terminate_with_message("POWERWM_TIMEOUT_SECONDS is invalid");
+        }
+    }
     state.cursor_x = static_cast<pwm::f64>(output.mode.width_px()) / 2.0;
     state.cursor_y = static_cast<pwm::f64>(output.mode.height_px()) / 2.0;
 
