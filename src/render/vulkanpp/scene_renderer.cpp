@@ -588,9 +588,9 @@ auto scene_renderer::update_descriptors(std::span<const texture_binding> texture
         if (binding.texture == nullptr || !binding.texture->valid()) {
             continue;
         }
-        auto set_result = allocate_descriptor_set(
-            native, reinterpret_cast<VkDescriptorPool>(descriptor_pool_),
-            reinterpret_cast<VkDescriptorSetLayout>(descriptor_layout_));
+        auto set_result =
+            allocate_descriptor_set(native, reinterpret_cast<VkDescriptorPool>(descriptor_pool_),
+                                    reinterpret_cast<VkDescriptorSetLayout>(descriptor_layout_));
         if (!set_result) {
             continue;
         }
