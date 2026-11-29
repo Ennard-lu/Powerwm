@@ -615,8 +615,7 @@ auto display_service::pointer_constraint(object_id surface) const -> std::option
 auto display_service::send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
                                            f64 dx_unaccelerated, f64 dy_unaccelerated)
     -> result<void> {
-    return core_.send_relative_motion(time_hi, time_lo, dx, dy, dx_unaccelerated,
-                                      dy_unaccelerated);
+    return core_.send_relative_motion(time_hi, time_lo, dx, dy, dx_unaccelerated, dy_unaccelerated);
 }
 
 auto display_service::set_defer_frame_callbacks(bool value) noexcept -> void {

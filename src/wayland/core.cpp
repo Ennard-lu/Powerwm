@@ -11,8 +11,8 @@
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
-#include <presentation_time_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
+#include <presentation_time_bindings.hpp>
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
 #include <string_view>
@@ -270,9 +270,11 @@ auto idle_inhibit_manager_object::request_destroy() -> result<void> {
 auto idle_inhibit_manager_object::request_create_inhibitor(object_id inhibitor, object_id surface)
     -> result<void> {
     if (surface == 0 || core->surface(surface) == nullptr) {
-        return std::unexpected(make_error(error_code::protocol, "idle inhibitor surface is unknown"));
+        return std::unexpected(
+            make_error(error_code::protocol, "idle inhibitor surface is unknown"));
     }
-    auto* object = core->store(core->idle_inhibitors_, idle_inhibitor_object{core, inhibitor, surface});
+    auto* object =
+        core->store(core->idle_inhibitors_, idle_inhibitor_object{core, inhibitor, surface});
     return add_object<idle_inhibitor_object, generated::zwp_idle_inhibitor_v1>(
         core->service().connection_ref().objects(), inhibitor, *object);
 }
@@ -304,9 +306,9 @@ auto shortcuts_manager_object::request_inhibit_shortcuts(object_id inhibitor, ob
     }
     auto* object =
         core->store(core->shortcuts_inhibitors_, shortcuts_inhibitor_object{core, inhibitor});
-    if (auto added = add_object<shortcuts_inhibitor_object,
-                                generated::zwp_keyboard_shortcuts_inhibitor_v1>(
-            core->service().connection_ref().objects(), inhibitor, *object);
+    if (auto added =
+            add_object<shortcuts_inhibitor_object, generated::zwp_keyboard_shortcuts_inhibitor_v1>(
+                core->service().connection_ref().objects(), inhibitor, *object);
         !added) {
         return std::unexpected(added.error());
     }
@@ -329,10 +331,11 @@ auto relative_pointer_manager_object::request_destroy() -> result<void> {
 }
 
 auto relative_pointer_manager_object::request_get_relative_pointer(object_id relative_pointer,
-                                                                  object_id pointer) -> result<void> {
+                                                                   object_id pointer)
+    -> result<void> {
     static_cast<void>(pointer);
-    auto* object = core->store(core->relative_pointers_,
-                               relative_pointer_object{core, relative_pointer});
+    auto* object =
+        core->store(core->relative_pointers_, relative_pointer_object{core, relative_pointer});
     return add_object<relative_pointer_object, generated::zwp_relative_pointer_v1>(
         core->service().connection_ref().objects(), relative_pointer, *object);
 }
@@ -340,8 +343,7 @@ auto relative_pointer_manager_object::request_get_relative_pointer(object_id rel
 auto locked_pointer_object::request_destroy() -> result<void> {
     generated::zwp_locked_pointer_v1::event_unlocked event{};
     protocol_writer writer;
-    if (auto encoded =
-            generated::zwp_locked_pointer_v1::event_unlocked::encode(writer, id, event);
+    if (auto encoded = generated::zwp_locked_pointer_v1::event_unlocked::encode(writer, id, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
@@ -404,8 +406,8 @@ auto pointer_constraints_object::request_lock_pointer(object_id constraint, obje
     }
     generated::zwp_locked_pointer_v1::event_locked event{};
     protocol_writer writer;
-    if (auto encoded = generated::zwp_locked_pointer_v1::event_locked::encode(
-            writer, constraint, event);
+    if (auto encoded =
+            generated::zwp_locked_pointer_v1::event_locked::encode(writer, constraint, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
@@ -431,8 +433,8 @@ auto pointer_constraints_object::request_confine_pointer(object_id constraint, o
     }
     generated::zwp_confined_pointer_v1::event_confined event{};
     protocol_writer writer;
-    if (auto encoded = generated::zwp_confined_pointer_v1::event_confined::encode(
-            writer, constraint, event);
+    if (auto encoded =
+            generated::zwp_confined_pointer_v1::event_confined::encode(writer, constraint, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }

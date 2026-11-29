@@ -409,10 +409,10 @@ struct pointer_constraints_object {
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_lock_pointer(object_id constraint, object_id surface,
-                                           object_id pointer, object_id region, u32 lifetime)
+                                            object_id pointer, object_id region, u32 lifetime)
         -> result<void>;
     [[nodiscard]] auto request_confine_pointer(object_id constraint, object_id surface,
-                                              object_id pointer, object_id region, u32 lifetime)
+                                               object_id pointer, object_id region, u32 lifetime)
         -> result<void>;
 };
 
