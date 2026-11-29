@@ -208,12 +208,10 @@ auto surface_scene::set_cursor(const surface_commit_event& event, i32 hotspot_x,
         return {};
     }
     if (event.width <= 0 || event.height <= 0 || event.is_dmabuf) {
-        return std::unexpected(
-            make_error(error_code::unsupported, "cursor buffer is unsupported"));
+        return std::unexpected(make_error(error_code::unsupported, "cursor buffer is unsupported"));
     }
     if (event.format != shm_argb8888 && event.format != shm_xrgb8888) {
-        return std::unexpected(
-            make_error(error_code::unsupported, "cursor format is unsupported"));
+        return std::unexpected(make_error(error_code::unsupported, "cursor format is unsupported"));
     }
     const bool opaque = event.format == shm_xrgb8888;
     std::vector<std::byte> converted;
@@ -230,7 +228,8 @@ auto surface_scene::set_cursor(const surface_commit_event& event, i32 hotspot_x,
         .stride_bytes = static_cast<u32>(event.stride),
         .format = vulkanpp::texture_format::bgra8,
     };
-    if (cursor_texture_ == nullptr || cursor_texture_->width_px() != static_cast<u32>(event.width) ||
+    if (cursor_texture_ == nullptr ||
+        cursor_texture_->width_px() != static_cast<u32>(event.width) ||
         cursor_texture_->height_px() != static_cast<u32>(event.height)) {
         auto created = vulkanpp::create_texture(*device_, static_cast<u32>(event.width),
                                                 static_cast<u32>(event.height), data);

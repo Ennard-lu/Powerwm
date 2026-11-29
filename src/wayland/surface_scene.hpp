@@ -32,8 +32,8 @@ class surface_scene {
 
     [[nodiscard]] auto hit_test(f64 x, f64 y) const noexcept -> std::optional<u64>;
 
-    [[nodiscard]] auto set_cursor(const surface_commit_event& event, i32 hotspot_x,
-                                  i32 hotspot_y) -> result<void>;
+    [[nodiscard]] auto set_cursor(const surface_commit_event& event, i32 hotspot_x, i32 hotspot_y)
+        -> result<void>;
 
     auto move_cursor(f64 x, f64 y) noexcept -> void;
 
