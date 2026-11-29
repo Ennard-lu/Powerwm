@@ -749,8 +749,7 @@ auto on_input_event(void* context, event::poll_event) -> void {
             const bool menu_key = input_event->key_code == 50 || input_event->key_code == 58;
             const bool f11_key = input_event->key_code == 87 || input_event->key_code == 95;
             const bool f12_key = input_event->key_code == 88 || input_event->key_code == 96;
-            if (input_event->pressed &&
-                ((state.super_pressed && enter_key) || f11_key)) {
+            if (input_event->pressed && ((state.super_pressed && enter_key) || f11_key)) {
                 launch_terminal(state);
             }
             if (input_event->pressed && ((state.super_pressed && menu_key) || f12_key)) {
