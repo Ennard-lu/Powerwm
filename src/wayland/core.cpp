@@ -4,6 +4,8 @@
 #include <wayland/display.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <unordered_map>
 #include <chrono>
 #include <cstring>
 #include <fractional_scale_bindings.hpp>
@@ -20,6 +22,7 @@
 #include <utility>
 #include <viewporter_bindings.hpp>
 #include <wayland_bindings.hpp>
+#include <xdg_foreign_bindings.hpp>
 #include <xdg_activation_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
 #include <xdg_output_bindings.hpp>
@@ -27,6 +30,15 @@
 namespace pwm::wayland {
 
 namespace {
+
+struct foreign_entry {
+    core_protocol* source = nullptr;
+    object_id surface = 0;
+    std::vector<imported_object*> imported;
+};
+
+std::unordered_map<std::string, foreign_entry> foreign_handles;
+std::atomic<u64> foreign_counter{1};
 
 template <typename T>
 auto discard_entry(std::vector<std::unique_ptr<T>>& objects, object_id id) -> bool {
@@ -435,6 +447,88 @@ auto pointer_constraints_object::request_confine_pointer(object_id constraint, o
     protocol_writer writer;
     if (auto encoded =
             generated::zwp_confined_pointer_v1::event_confined::encode(writer, constraint, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto exported_object::request_destroy() -> result<void> {
+    if (auto iterator = foreign_handles.find(handle); iterator != foreign_handles.end()) {
+        for (imported_object* imported : iterator->second.imported) {
+            generated::zxdg_imported_v1::event_destroyed event{};
+            protocol_writer writer;
+            if (auto encoded =
+                    generated::zxdg_imported_v1::event_destroyed::encode(writer, imported->id, event);
+                encoded) {
+                static_cast<void>(imported->core->service().queue_event(writer));
+            }
+        }
+        foreign_handles.erase(iterator);
+    }
+    return core->service().destroy_object(id);
+}
+
+auto imported_object::request_destroy() -> result<void> {
+    for (auto& [key, entry] : foreign_handles) {
+        std::erase(entry.imported, this);
+    }
+    return core->service().destroy_object(id);
+}
+
+auto imported_object::request_set_parent_of(object_id surface) -> result<void> {
+    parent_surface = surface;
+    return {};
+}
+
+auto exporter_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto exporter_object::request_export(object_id exported, object_id surface) -> result<void> {
+    if (surface == 0 || core->surface(surface) == nullptr) {
+        return std::unexpected(make_error(error_code::protocol, "exported surface is unknown"));
+    }
+    const std::string handle =
+        "powerwm-foreign-" + std::to_string(foreign_counter.fetch_add(1));
+    auto* object =
+        core->store(core->exported_surfaces_, exported_object{core, exported, surface, handle});
+    if (auto added = add_object<exported_object, generated::zxdg_exported_v1>(
+            core->service().connection_ref().objects(), exported, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    foreign_handles[handle] = foreign_entry{.source = core, .surface = surface};
+    generated::zxdg_exported_v1::event_handle event{};
+    std::get<0>(event.arguments) = handle;
+    protocol_writer writer;
+    if (auto encoded =
+            generated::zxdg_exported_v1::event_handle::encode(writer, exported, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto importer_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto importer_object::request_import(object_id imported, std::string_view handle) -> result<void> {
+    auto* object = core->store(core->imported_surfaces_, imported_object{core, imported});
+    if (auto added = add_object<imported_object, generated::zxdg_imported_v1>(
+            core->service().connection_ref().objects(), imported, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    const auto iterator = foreign_handles.find(std::string{handle});
+    if (iterator != foreign_handles.end()) {
+        iterator->second.imported.push_back(object);
+        return {};
+    }
+    generated::zxdg_imported_v1::event_destroyed event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zxdg_imported_v1::event_destroyed::encode(writer, imported, event);
         !encoded) {
         return std::unexpected(encoded.error());
     }
@@ -1124,6 +1218,16 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<subcompositor_object, generated::wl_subcompositor>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::zxdg_exporter_v1::name) {
+        auto* object = store(exporters_, exporter_object{this, id});
+        return add_object<exporter_object, generated::zxdg_exporter_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zxdg_importer_v1::name) {
+        auto* object = store(importers_, importer_object{this, id});
+        return add_object<importer_object, generated::zxdg_importer_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::zwp_idle_inhibit_manager_v1::name) {
         auto* object = store(idle_managers_, idle_inhibit_manager_object{this, id});
         return add_object<idle_inhibit_manager_object, generated::zwp_idle_inhibit_manager_v1>(
@@ -1398,6 +1502,10 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(pointer_constraint_managers_, id));
     static_cast<void>(discard_entry(locked_pointers_, id));
     static_cast<void>(discard_entry(confined_pointers_, id));
+    static_cast<void>(discard_entry(exporters_, id));
+    static_cast<void>(discard_entry(importers_, id));
+    static_cast<void>(discard_entry(exported_surfaces_, id));
+    static_cast<void>(discard_entry(imported_surfaces_, id));
 }
 
 auto core_protocol::set_defer_frame_callbacks(bool value) noexcept -> void {

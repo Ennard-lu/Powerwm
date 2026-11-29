@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `zxdg_exporter_v1` / `zxdg_importer_v1` with cross-client handle lookup,
+  exported handle events, parent assignment, and destroyed notification when the source
+  exported surface is destroyed.
 - `xdg_toplevel` maximize, fullscreen, and minimize requests now emit configure
   state arrays and resize/hide the scene surface accordingly.
 - Added `zwp_idle_inhibit_manager_v1`, `zwp_keyboard_shortcuts_inhibit_manager_v1`,

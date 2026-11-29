@@ -416,6 +416,40 @@ struct pointer_constraints_object {
         -> result<void>;
 };
 
+struct exported_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    std::string handle;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct imported_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id parent_surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_set_parent_of(object_id surface) -> result<void>;
+};
+
+struct exporter_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_export(object_id exported, object_id surface) -> result<void>;
+};
+
+struct importer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_import(object_id imported, std::string_view handle) -> result<void>;
+};
+
 struct output_descriptor {
     i32 x = 0;
     i32 y = 0;
@@ -718,6 +752,10 @@ class core_protocol {
     friend struct pointer_constraints_object;
     friend struct locked_pointer_object;
     friend struct confined_pointer_object;
+    friend struct exporter_object;
+    friend struct importer_object;
+    friend struct exported_object;
+    friend struct imported_object;
 
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
@@ -782,6 +820,10 @@ class core_protocol {
     std::vector<std::unique_ptr<pointer_constraints_object>> pointer_constraint_managers_;
     std::vector<std::unique_ptr<locked_pointer_object>> locked_pointers_;
     std::vector<std::unique_ptr<confined_pointer_object>> confined_pointers_;
+    std::vector<std::unique_ptr<exporter_object>> exporters_;
+    std::vector<std::unique_ptr<importer_object>> importers_;
+    std::vector<std::unique_ptr<exported_object>> exported_surfaces_;
+    std::vector<std::unique_ptr<imported_object>> imported_surfaces_;
     std::vector<object_id> pointer_ids_;
     std::string keyboard_keymap_;
     std::vector<object_id> keyboard_ids_;

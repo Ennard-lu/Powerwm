@@ -93,6 +93,8 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_keyboard_shortcuts_inhibit_manager_v1", 1);
     add_global("zwp_relative_pointer_manager_v1", 1);
     add_global("zwp_pointer_constraints_v1", 1);
+    add_global("zxdg_exporter_v1", 1);
+    add_global("zxdg_importer_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 

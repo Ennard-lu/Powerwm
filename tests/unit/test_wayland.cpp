@@ -34,6 +34,7 @@
 #include <viewporter_bindings.hpp>
 #include <wayland_bindings.hpp>
 #include <xdg_decoration_bindings.hpp>
+#include <xdg_foreign_bindings.hpp>
 #include <xdg_output_bindings.hpp>
 #include <xdg_shell_bindings.hpp>
 
@@ -3329,6 +3330,142 @@ auto test_desktop_protocols() -> bool {
     return active == 1 && locked == 1 && confined == 1 && relative == 1;
 }
 
+auto test_xdg_foreign() -> bool {
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto source_client_result = transport::connect_stream(path);
+    auto destination_client_result = transport::connect_stream(path);
+    if (!source_client_result || !destination_client_result) {
+        return false;
+    }
+    auto source_client = std::move(*source_client_result);
+    auto destination_client = std::move(*destination_client_result);
+    auto source_server_result = listener.accept();
+    auto destination_server_result = listener.accept();
+    if (!source_server_result || !destination_server_result) {
+        return false;
+    }
+    wayland::connection source_server{std::move(*source_server_result)};
+    wayland::connection destination_server{std::move(*destination_server_result)};
+    wayland::display_service source_display{source_server};
+    wayland::display_service destination_display{destination_server};
+    if (!source_display.start() || !destination_display.start()) {
+        return false;
+    }
+    const u32 source_compositor = source_display.add_global("wl_compositor", 4);
+    const u32 source_exporter = source_display.add_global("zxdg_exporter_v1", 1);
+    const u32 destination_importer = destination_display.add_global("zxdg_importer_v1", 1);
+
+    wayland::protocol_writer source_setup;
+    static_cast<void>(source_setup.begin_message(1, 1));
+    static_cast<void>(source_setup.write_new_id(2));
+    static_cast<void>(source_setup.end_message());
+    const auto bind_global = [](wayland::protocol_writer& writer, u32 global,
+                                std::string_view interface, u32 version, u32 id) {
+        static_cast<void>(writer.begin_message(2, 0));
+        static_cast<void>(writer.write_u32(global));
+        static_cast<void>(writer.write_string(interface));
+        static_cast<void>(writer.write_u32(version));
+        static_cast<void>(writer.write_new_id(id));
+        static_cast<void>(writer.end_message());
+    };
+    bind_global(source_setup, source_compositor, "wl_compositor", 4, 3);
+    bind_global(source_setup, source_exporter, "zxdg_exporter_v1", 1, 4);
+    static_cast<void>(source_setup.begin_message(3, 0));
+    static_cast<void>(source_setup.write_new_id(5));
+    static_cast<void>(source_setup.end_message());
+    static_cast<void>(source_setup.begin_message(4, 1));
+    static_cast<void>(source_setup.write_new_id(6));
+    static_cast<void>(source_setup.write_object(5));
+    static_cast<void>(source_setup.end_message());
+    auto source_sent = source_client.send(source_setup.bytes(), source_setup.fds());
+    if (!source_sent || !source_server.receive_available() || !source_server.dispatch_available() ||
+        !source_server.flush()) {
+        return false;
+    }
+    std::vector<std::byte> source_input;
+    std::vector<pwm::handle_t> source_fds;
+    if (!drain_client(source_client, source_input, source_fds)) {
+        return false;
+    }
+    std::string handle;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= source_input.size()) {
+        auto header =
+            wayland::decode_header(std::span<const std::byte>{source_input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{source_input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 6 && header->opcode == 0) {
+            auto event = generated::zxdg_exported_v1::event_handle::decode(reader);
+            if (!event) {
+                return false;
+            }
+            handle = std::string{std::get<0>(event->arguments)};
+        }
+        offset += header->size;
+    }
+    if (handle.empty()) {
+        return false;
+    }
+
+    wayland::protocol_writer destination_setup;
+    static_cast<void>(destination_setup.begin_message(1, 1));
+    static_cast<void>(destination_setup.write_new_id(2));
+    static_cast<void>(destination_setup.end_message());
+    bind_global(destination_setup, destination_importer, "zxdg_importer_v1", 1, 3);
+    static_cast<void>(destination_setup.begin_message(3, 1));
+    static_cast<void>(destination_setup.write_new_id(4));
+    static_cast<void>(destination_setup.write_string(handle));
+    static_cast<void>(destination_setup.end_message());
+    auto destination_sent =
+        destination_client.send(destination_setup.bytes(), destination_setup.fds());
+    if (!destination_sent || !destination_server.receive_available() ||
+        !destination_server.dispatch_available() || !destination_server.flush()) {
+        return false;
+    }
+    if (destination_server.objects().find(4) == nullptr) {
+        return false;
+    }
+
+    wayland::protocol_writer destroy;
+    static_cast<void>(destroy.begin_message(6, 0));
+    static_cast<void>(destroy.end_message());
+    auto destroyed = source_client.send(destroy.bytes(), destroy.fds());
+    if (!destroyed || !source_server.receive_available() || !source_server.dispatch_available() ||
+        !source_server.flush() || !destination_server.flush()) {
+        return false;
+    }
+    std::vector<std::byte> destination_input;
+    std::vector<pwm::handle_t> destination_fds;
+    if (!drain_client(destination_client, destination_input, destination_fds)) {
+        return false;
+    }
+    bool saw_destroyed = false;
+    offset = 0;
+    while (offset + sizeof(wayland::message_header) <= destination_input.size()) {
+        auto header =
+            wayland::decode_header(std::span<const std::byte>{destination_input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 4 && header->opcode == 0) {
+            saw_destroyed = true;
+        }
+        offset += header->size;
+    }
+    return saw_destroyed;
+}
+
 auto test_generated_descriptors() -> bool {
     if (generated::wl_display::name != "wl_display" || generated::wl_display::request_count != 2 ||
         generated::wl_display::event_count != 2) {
@@ -3379,6 +3516,10 @@ int main() {
     }
     if (!test_core_objects()) {
         std::println(stderr, "core object test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_xdg_foreign()) {
+        std::println(stderr, "xdg-foreign test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {
