@@ -505,6 +505,13 @@ class core_protocol {
     [[nodiscard]] auto viewport_destination(object_id surface) const -> std::optional<base::recti>;
     [[nodiscard]] auto surface_buffer_scale(object_id surface) const noexcept -> i32;
 
+    [[nodiscard]] auto subsurface(object_id surface) const noexcept -> const subsurface_object*;
+
+    [[nodiscard]] auto subsurface_children(object_id parent) const
+        -> std::vector<const subsurface_object*>;
+
+    [[nodiscard]] auto subsurface_objects() const -> std::vector<const subsurface_object*>;
+
     [[nodiscard]] auto layer_geometry(object_id surface, u32 output_width, u32 output_height,
                                       i32 buffer_width, i32 buffer_height) const
         -> std::optional<layer_surface_geometry>;

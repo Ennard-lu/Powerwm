@@ -210,7 +210,8 @@ libwayland.
 - [x] in-tree socket handshake and raw-wire client verification;
 - [x] in-tree socket handshake, shm surface commit, and KMS presentation;
 - [x] deterministic wire-message and protocol-XML fuzz coverage;
-- [x] GTK4, Qt6, and Alacritty clients on dual outputs.
+- [x] GTK4, Qt6, and Alacritty clients on dual outputs;
+- [x] subsurface placement relative to parents for client-side decorations.
 
 Exit: handshake with real libwayland clients; fd stress test; protocol errors do not
 crash; 24-hour fuzz; no `libwayland-*` in `ldd`.

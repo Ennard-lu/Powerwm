@@ -3106,6 +3106,71 @@ auto test_output_descriptors() -> bool {
     return saw_remove;
 }
 
+auto test_subsurface_state() -> bool {
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-subsurface.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 subcompositor_global = display.add_global("wl_subcompositor", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(subcompositor_global, "wl_subcompositor", 1, 4);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.write_object(6));
+    static_cast<void>(requests.write_object(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 1));
+    static_cast<void>(requests.write_i32(-4));
+    static_cast<void>(requests.write_i32(-5));
+    static_cast<void>(requests.end_message());
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    const auto all = display.all_subsurfaces();
+    const auto children = display.subsurface_children(5);
+    return all.size() == 1 && children.size() == 1 && all.front().surface == 6 &&
+           all.front().parent == 5 && all.front().x == -4 && all.front().y == -5;
+}
+
 auto test_generated_descriptors() -> bool {
     if (generated::wl_display::name != "wl_display" || generated::wl_display::request_count != 2 ||
         generated::wl_display::event_count != 2) {
@@ -3156,6 +3221,10 @@ int main() {
     }
     if (!test_core_objects()) {
         std::println(stderr, "core object test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_subsurface_state()) {
+        std::println(stderr, "subsurface state test failed");
         return EXIT_FAILURE;
     }
     if (!test_output_descriptors()) {

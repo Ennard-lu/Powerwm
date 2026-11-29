@@ -46,6 +46,7 @@ namespace event = pwm::platform::event;
 namespace seat = pwm::platform::seat;
 namespace vk = pwm::vulkanpp;
 namespace render = pwm::render;
+namespace base = pwm::base;
 namespace wayland = pwm::wayland;
 namespace transport = pwm::platform::wayland;
 namespace input = pwm::platform::input;
@@ -60,6 +61,9 @@ struct output_properties {
 
 struct compositor_state;
 struct client_session;
+
+auto place_subsurface(client_session& session, wayland::object_id surface,
+                      wayland::object_id parent, pwm::i32 x, pwm::i32 y) -> void;
 
 struct pending_feedback {
     pwm::u32 client = 0;
@@ -212,6 +216,9 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
             }
             static_cast<void>(session.compositor->scene->set_surface_bounds(key, *bounds));
         }
+    }
+    for (const auto& child : session.display.all_subsurfaces()) {
+        place_subsurface(session, child.surface, child.parent, child.x, child.y);
     }
     if (!layer || layer->keyboard_interactive) {
         static_cast<void>(session.display.send_keyboard_enter(commit.surface));
@@ -587,6 +594,29 @@ auto on_client(void* context, event::poll_event) -> void {
     session.loop.resume();
 }
 
+auto place_subsurface(client_session& session, wayland::object_id surface,
+                      wayland::object_id parent, pwm::i32 x, pwm::i32 y) -> void {
+    const pwm::u64 parent_key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(parent);
+    const pwm::u64 child_key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(surface);
+    const auto parent_bounds = session.compositor->scene->surface_bounds(parent_key);
+    const auto child_bounds = session.compositor->scene->surface_bounds(child_key);
+    if (!parent_bounds || !child_bounds) {
+        return;
+    }
+    base::recti bounds = *child_bounds;
+    bounds.x = parent_bounds->x + x;
+    bounds.y = parent_bounds->y + y;
+    static_cast<void>(session.compositor->scene->set_surface_bounds(child_key, bounds));
+}
+
+auto on_subsurface_position(void* context, wayland::object_id surface, wayland::object_id parent,
+                            pwm::i32 x, pwm::i32 y) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    place_subsurface(session, surface, parent, x, y);
+}
+
 auto accept_client(compositor_state& state) -> void {
     auto accepted = state.listener->accept();
     if (!accepted) {
@@ -612,6 +642,7 @@ auto accept_client(compositor_state& state) -> void {
     }
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
+    session->display.set_subsurface_position_callback(on_subsurface_position, session.get());
     session->display.set_defer_frame_callbacks(true);
     session->display.set_data_source_callback(on_data_source, session.get());
     session->display.set_data_source_destroyed_callback(on_data_source_destroyed, session.get());

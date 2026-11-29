@@ -560,6 +560,7 @@ auto subsurface_object::request_destroy() -> result<void> {
 auto subsurface_object::request_set_position(i32 new_x, i32 new_y) -> result<void> {
     x = new_x;
     y = new_y;
+    core->service().notify_subsurface_position(surface, parent, x, y);
     return {};
 }
 
@@ -1251,6 +1252,34 @@ auto core_protocol::create_layer_surface(object_id id, object_id surface, object
                                                                .space = std::string{space}});
     return add_object<layer_surface_object, generated::zwlr_layer_surface_v1>(
         service_->connection_ref().objects(), id, *object);
+}
+
+auto core_protocol::subsurface(object_id surface) const noexcept -> const subsurface_object* {
+    for (const auto& object : subsurfaces_) {
+        if (object->surface == surface) {
+            return object.get();
+        }
+    }
+    return nullptr;
+}
+
+auto core_protocol::subsurface_objects() const -> std::vector<const subsurface_object*> {
+    std::vector<const subsurface_object*> result;
+    for (const auto& object : subsurfaces_) {
+        result.push_back(object.get());
+    }
+    return result;
+}
+
+auto core_protocol::subsurface_children(object_id parent) const
+    -> std::vector<const subsurface_object*> {
+    std::vector<const subsurface_object*> children;
+    for (const auto& object : subsurfaces_) {
+        if (object->parent == parent) {
+            children.push_back(object.get());
+        }
+    }
+    return children;
 }
 
 auto core_protocol::layer_geometry(object_id surface, u32 output_width, u32 output_height,

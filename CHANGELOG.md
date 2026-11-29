@@ -110,6 +110,8 @@ pre-1.0 `0.x.y` convention.
 - Dual-output GTK4 and Qt6 validation and 50 VT switch cycles.
 - Fixed `wl_output.geometry` arguments (subpixel no longer receives a size) and validated
   Alacritty.
+- Client-side decoration subsurfaces are positioned relative to their parent and updated
+  on `set_position`, fixing Alacritty frame misalignment.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

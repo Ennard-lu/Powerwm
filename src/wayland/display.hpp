@@ -249,6 +249,29 @@ class display_service {
 
     [[nodiscard]] auto surface_buffer_scale(object_id surface) const noexcept -> i32;
 
+    struct subsurface_placement {
+        object_id surface = 0;
+        object_id parent = 0;
+        i32 x = 0;
+        i32 y = 0;
+    };
+
+    [[nodiscard]] auto subsurface_placement_for(object_id surface) const
+        -> std::optional<subsurface_placement>;
+
+    [[nodiscard]] auto subsurface_children(object_id parent) const
+        -> std::vector<subsurface_placement>;
+
+    [[nodiscard]] auto all_subsurfaces() const -> std::vector<subsurface_placement>;
+
+    using subsurface_position_callback = auto (*)(void* context, object_id surface,
+                                                  object_id parent, i32 x, i32 y) -> void;
+
+    auto set_subsurface_position_callback(subsurface_position_callback callback,
+                                          void* context) noexcept -> void;
+
+    auto notify_subsurface_position(object_id surface, object_id parent, i32 x, i32 y) -> void;
+
     [[nodiscard]] auto surface_popup_geometry(object_id surface) const
         -> std::optional<popup_geometry>;
 
@@ -372,6 +395,8 @@ class display_service {
     void* primary_source_destroyed_context_ = nullptr;
     primary_offer_receive_callback primary_offer_receive_callback_ = nullptr;
     void* primary_offer_receive_context_ = nullptr;
+    subsurface_position_callback subsurface_position_callback_ = nullptr;
+    void* subsurface_position_context_ = nullptr;
     std::vector<std::unique_ptr<registry_object>> registries_;
     std::vector<registry_global> globals_;
     u32 next_global_name_ = 1;

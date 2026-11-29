@@ -596,6 +596,48 @@ auto display_service::viewport_destination(object_id surface) const -> std::opti
     return core_.viewport_destination(surface);
 }
 
+auto display_service::subsurface_placement_for(object_id surface) const
+    -> std::optional<subsurface_placement> {
+    const auto* object = core_.subsurface(surface);
+    if (object == nullptr) {
+        return std::nullopt;
+    }
+    return subsurface_placement{
+        .surface = surface, .parent = object->parent, .x = object->x, .y = object->y};
+}
+
+auto display_service::subsurface_children(object_id parent) const
+    -> std::vector<subsurface_placement> {
+    std::vector<subsurface_placement> children;
+    for (const auto* object : core_.subsurface_children(parent)) {
+        children.push_back(
+            {.surface = object->surface, .parent = object->parent, .x = object->x, .y = object->y});
+    }
+    return children;
+}
+
+auto display_service::all_subsurfaces() const -> std::vector<subsurface_placement> {
+    std::vector<subsurface_placement> result;
+    for (const auto& object : core_.subsurface_objects()) {
+        result.push_back(
+            {.surface = object->surface, .parent = object->parent, .x = object->x, .y = object->y});
+    }
+    return result;
+}
+
+auto display_service::set_subsurface_position_callback(subsurface_position_callback callback,
+                                                       void* context) noexcept -> void {
+    subsurface_position_callback_ = callback;
+    subsurface_position_context_ = context;
+}
+
+auto display_service::notify_subsurface_position(object_id surface, object_id parent, i32 x, i32 y)
+    -> void {
+    if (subsurface_position_callback_ != nullptr) {
+        subsurface_position_callback_(subsurface_position_context_, surface, parent, x, y);
+    }
+}
+
 auto display_service::surface_popup_geometry(object_id surface) const
     -> std::optional<popup_geometry> {
     return xdg_.surface_popup_geometry(surface);
