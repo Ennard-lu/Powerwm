@@ -171,6 +171,7 @@ struct compositor_state {
     bool has_deadline = false;
     std::optional<pwm::u32> connector_filter;
     bool super_pressed = false;
+    std::chrono::steady_clock::time_point last_terminal{};
     pwm::u32 next_client = 1;
     bool session_enabled = false;
     bool waiting_for_flip = false;
@@ -1219,7 +1220,7 @@ auto add_output_properties(const output_runtime& runtime,
 }
 
 auto present_frame(compositor_state& state, output_runtime& runtime, pwm::u32 index)
-    -> pwm::result<void> {
+    -> pwm::result<bool> {
     auto request = drm::atomic_request::create();
     if (!request) {
         return std::unexpected(request.error());
@@ -1233,13 +1234,16 @@ auto present_frame(compositor_state& state, output_runtime& runtime, pwm::u32 in
     }
     auto committed = state.device->commit_atomic(owned_request.value(), flags);
     if (!committed) {
+        if (committed.error().system_error == EBUSY) {
+            return false;
+        }
         return std::unexpected(committed.error());
     }
     runtime.allow_modeset = false;
     runtime.waiting = true;
     runtime.last_presented = index;
     runtime.waiting_ticks = 0;
-    return {};
+    return true;
 }
 
 auto render_next_frame(compositor_state& state, output_runtime& runtime, pwm::u32 index)
@@ -1352,6 +1356,9 @@ auto flush_presentation_feedback(compositor_state& state) -> void {
 
 auto on_page_flip(void* context) -> void {
     auto& state = *static_cast<compositor_state*>(context);
+    if (std::getenv("POWERWM_DEBUG_FRAMES") != nullptr) {
+        std::println("page_flip frame={}", state.frame);
+    }
     for (const auto& runtime : state.output_runtimes) {
         runtime->waiting = false;
         runtime->waiting_ticks = 0;
@@ -1493,10 +1500,18 @@ auto on_timer(void* context, event::poll_event) -> void {
         if (!rendered) {
             break;
         }
-        if (auto presented = present_frame(state, *runtime, index); !presented) {
+        auto presented = present_frame(state, *runtime, index);
+        if (std::getenv("POWERWM_DEBUG_FRAMES") != nullptr) {
+            std::println("frame={} index={} presented={}", state.frame, index,
+                         presented ? (*presented ? "yes" : "retry") : "error");
+        }
+        if (!presented) {
             std::println(stderr, "present error: {} (system={})", presented.error().message,
                          presented.error().system_error);
             runtime->allow_modeset = true;
+            continue;
+        }
+        if (!*presented) {
             continue;
         }
         runtime->next_buffer = (index + 1) % buffer_count;

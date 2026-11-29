@@ -117,6 +117,7 @@ resume worked, and all 1200 frames completed.
 | Injected shortcuts | pass, Super+Enter launched Alacritty; Super+M exited |
 | Object ID reuse | pass, buffers recreated with the same IDs no longer reuse stale metadata |
 | CSD titlebar stability | pass, 24 ordered frames after Enter keep titlebar and content aligned |
+| Page-flip retries | pass, no `present error`; EBUSY retried without frame advance |
 | Key symbols | pass, injected a/s/d/Return map to a/s/d/Return |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |
