@@ -116,6 +116,7 @@ resume worked, and all 1200 frames completed.
 | Test timeout | pass, `POWERWM_TIMEOUT_SECONDS=3` exited cleanly after 3 s |
 | Injected shortcuts | pass, Super+Enter launched Alacritty; Super+M exited |
 | Object ID reuse | pass, buffers recreated with the same IDs no longer reuse stale metadata |
+| CSD titlebar stability | pass, 24 ordered frames after Enter keep titlebar and content aligned |
 | Key symbols | pass, injected a/s/d/Return map to a/s/d/Return |
 | Wayland + GTK4 soak | pass, 3000 frames in 67 s, no protocol errors |
 | 1-hour soak | not run per user instruction to avoid long tests |

@@ -87,6 +87,7 @@ struct client_session;
 
 auto place_subsurface(client_session& session, wayland::object_id surface,
                       wayland::object_id parent, pwm::i32 x, pwm::i32 y) -> void;
+auto fit_parent_bounds(client_session& session, wayland::object_id parent) -> void;
 
 struct pending_feedback {
     pwm::u32 client = 0;
@@ -256,6 +257,9 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
     }
     for (const auto& child : session.display.all_subsurfaces()) {
         place_subsurface(session, child.surface, child.parent, child.x, child.y);
+    }
+    if (!layer && session.display.all_subsurfaces().size() > 0) {
+        fit_parent_bounds(session, commit.surface);
     }
     if (std::getenv("POWERWM_DEBUG_BOUNDS") != nullptr) {
         if (const auto bounds = session.compositor->scene->surface_bounds(key); bounds) {
@@ -654,10 +658,43 @@ auto place_subsurface(client_session& session, wayland::object_id surface,
     static_cast<void>(session.compositor->scene->set_surface_bounds(child_key, bounds));
 }
 
+auto fit_parent_bounds(client_session& session, wayland::object_id parent) -> void {
+    const pwm::u64 parent_key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(parent);
+    const auto bounds = session.compositor->scene->surface_bounds(parent_key);
+    if (!bounds) {
+        return;
+    }
+    pwm::i32 min_x = 0;
+    pwm::i32 min_y = 0;
+    for (const auto& child : session.display.all_subsurfaces()) {
+        if (child.parent != parent) {
+            continue;
+        }
+        min_x = std::min(min_x, child.x);
+        min_y = std::min(min_y, child.y);
+    }
+    pwm::i32 shift_x = bounds->x + min_x < 0 ? -(bounds->x + min_x) : 0;
+    pwm::i32 shift_y = bounds->y + min_y < 0 ? -(bounds->y + min_y) : 0;
+    if (shift_x == 0 && shift_y == 0) {
+        return;
+    }
+    base::recti shifted = *bounds;
+    shifted.x += shift_x;
+    shifted.y += shift_y;
+    static_cast<void>(session.compositor->scene->set_surface_bounds(parent_key, shifted));
+    for (const auto& child : session.display.all_subsurfaces()) {
+        if (child.parent == parent) {
+            place_subsurface(session, child.surface, child.parent, child.x, child.y);
+        }
+    }
+}
+
 auto on_subsurface_position(void* context, wayland::object_id surface, wayland::object_id parent,
                             pwm::i32 x, pwm::i32 y) -> void {
     auto& session = *static_cast<client_session*>(context);
     place_subsurface(session, surface, parent, x, y);
+    fit_parent_bounds(session, parent);
 }
 
 auto accept_client(compositor_state& state) -> void {

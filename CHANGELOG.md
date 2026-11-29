@@ -134,6 +134,8 @@ pre-1.0 `0.x.y` convention.
 - Reused object IDs replace stale stored objects immediately, and wl_buffer releases are
   deferred until the presenting page flip, preventing decoration buffers from being
   overwritten while still displayed.
+- Windows with client-side decorations are shifted so negative subsurface extents fit on
+  screen, keeping titlebars visible and aligned instead of clipping them above the output.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the
