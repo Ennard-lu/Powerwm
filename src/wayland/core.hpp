@@ -424,6 +424,62 @@ struct pointer_constraints_object {
         -> result<void>;
 };
 
+struct tablet_seat_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct tablet_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_tablet_seat(object_id tablet_seat, object_id seat)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct text_input_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    bool enabled = false;
+    u32 content_type = 0;
+    u32 content_hint = 0;
+    u32 change_cause = 0;
+    u32 available_actions = 0;
+    i32 cursor_x = 0;
+    i32 cursor_y = 0;
+    i32 cursor_width = 0;
+    i32 cursor_height = 0;
+    std::string surrounding_text;
+    i32 surrounding_cursor = 0;
+    i32 surrounding_anchor = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_enable() -> result<void>;
+    [[nodiscard]] auto request_disable() -> result<void>;
+    [[nodiscard]] auto request_set_surrounding_text(std::string_view text, i32 cursor, i32 anchor)
+        -> result<void>;
+    [[nodiscard]] auto request_set_text_change_cause(u32 cause) -> result<void>;
+    [[nodiscard]] auto request_set_content_type(u32 hint, u32 purpose) -> result<void>;
+    [[nodiscard]] auto request_set_cursor_rectangle(i32 x, i32 y, i32 width, i32 height)
+        -> result<void>;
+    [[nodiscard]] auto request_commit() -> result<void>;
+    [[nodiscard]] auto request_set_available_actions(std::span<const std::byte> actions)
+        -> result<void>;
+    [[nodiscard]] auto request_show_input_panel() -> result<void>;
+    [[nodiscard]] auto request_hide_input_panel() -> result<void>;
+};
+
+struct text_input_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+    [[nodiscard]] auto request_get_text_input(object_id text_input, object_id seat) -> result<void>;
+};
+
 struct exported_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -645,6 +701,7 @@ class core_protocol {
     [[nodiscard]] auto notify_surface(surface_object& surface) -> result<void>;
     [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
     [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
+    auto set_text_input_focus(object_id surface) -> void;
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
                                             f64 dx_unaccelerated, f64 dy_unaccelerated)
         -> result<void>;
@@ -766,6 +823,9 @@ class core_protocol {
     friend struct importer_object;
     friend struct exported_object;
     friend struct imported_object;
+    friend struct tablet_manager_object;
+    friend struct text_input_manager_object;
+    friend struct text_input_object;
 
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
@@ -836,6 +896,11 @@ class core_protocol {
     std::vector<std::unique_ptr<importer_object>> importers_;
     std::vector<std::unique_ptr<exported_object>> exported_surfaces_;
     std::vector<std::unique_ptr<imported_object>> imported_surfaces_;
+    std::vector<std::unique_ptr<tablet_manager_object>> tablet_managers_;
+    std::vector<std::unique_ptr<tablet_seat_object>> tablet_seats_;
+    std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
+    std::vector<std::unique_ptr<text_input_object>> text_inputs_;
+    object_id text_input_focus_ = 0;
     std::vector<object_id> pointer_ids_;
     std::string keyboard_keymap_;
     std::vector<object_id> keyboard_ids_;

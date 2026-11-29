@@ -95,6 +95,8 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_pointer_constraints_v1", 1);
     add_global("zxdg_exporter_v1", 1);
     add_global("zxdg_importer_v1", 1);
+    add_global("zwp_tablet_manager_v2", 1);
+    add_global("zwp_text_input_manager_v3", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -184,6 +186,7 @@ auto display_service::keyboards() const noexcept -> std::span<const object_id> {
 }
 
 auto display_service::send_keyboard_enter(object_id surface) -> result<void> {
+    core_.set_text_input_focus(surface);
     for (const object_id keyboard : core_.keyboards()) {
         generated::wl_keyboard::event_enter event{};
         std::get<0>(event.arguments) = next_serial();

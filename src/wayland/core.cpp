@@ -17,6 +17,8 @@
 #include <primary_selection_bindings.hpp>
 #include <relative_pointer_bindings.hpp>
 #include <string_view>
+#include <tablet_bindings.hpp>
+#include <text_input_bindings.hpp>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -387,6 +389,145 @@ auto layer_shell_object::request_get_layer_surface(object_id layer_surface, obje
 
 auto layer_shell_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
+}
+
+auto tablet_seat_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tablet_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tablet_manager_object::request_get_tablet_seat(object_id tablet_seat, object_id seat)
+    -> result<void> {
+    static_cast<void>(seat);
+    auto* object = core->store(core->tablet_seats_, tablet_seat_object{core, tablet_seat});
+    return add_object<tablet_seat_object, generated::zwp_tablet_seat_v2>(
+        core->service().connection_ref().objects(), tablet_seat, *object);
+}
+
+auto text_input_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto text_input_object::request_enable() -> result<void> {
+    enabled = true;
+    if (core->text_input_focus_ != 0) {
+        generated::zwp_text_input_v3::event_enter event{};
+        std::get<0>(event.arguments) = core->text_input_focus_;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_text_input_v3::event_enter::encode(writer, id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return core->service().queue_event(writer);
+    }
+    return {};
+}
+
+auto text_input_object::request_disable() -> result<void> {
+    enabled = false;
+    generated::zwp_text_input_v3::event_leave event{};
+    std::get<0>(event.arguments) = core->text_input_focus_;
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_text_input_v3::event_leave::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto text_input_object::request_set_surrounding_text(std::string_view text, i32 cursor, i32 anchor)
+    -> result<void> {
+    surrounding_text = std::string{text};
+    surrounding_cursor = cursor;
+    surrounding_anchor = anchor;
+    return {};
+}
+
+auto text_input_object::request_set_text_change_cause(u32 cause) -> result<void> {
+    change_cause = cause;
+    return {};
+}
+
+auto text_input_object::request_set_content_type(u32 hint, u32 purpose) -> result<void> {
+    content_hint = hint;
+    content_type = purpose;
+    return {};
+}
+
+auto text_input_object::request_set_cursor_rectangle(i32 x, i32 y, i32 width, i32 height)
+    -> result<void> {
+    cursor_x = x;
+    cursor_y = y;
+    cursor_width = width;
+    cursor_height = height;
+    return {};
+}
+
+auto text_input_object::request_commit() -> result<void> {
+    generated::zwp_text_input_v3::event_done event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_text_input_v3::event_done::encode(writer, id, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto text_input_object::request_set_available_actions(std::span<const std::byte> actions)
+    -> result<void> {
+    if (actions.size() >= sizeof(u32)) {
+        std::memcpy(&available_actions, actions.data(), sizeof(u32));
+    }
+    return {};
+}
+
+auto text_input_object::request_show_input_panel() -> result<void> {
+    return {};
+}
+
+auto text_input_object::request_hide_input_panel() -> result<void> {
+    return {};
+}
+
+auto text_input_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto text_input_manager_object::request_get_text_input(object_id text_input, object_id seat)
+    -> result<void> {
+    static_cast<void>(seat);
+    auto* object = core->store(core->text_inputs_, text_input_object{core, text_input});
+    return add_object<text_input_object, generated::zwp_text_input_v3>(
+        core->service().connection_ref().objects(), text_input, *object);
+}
+
+auto core_protocol::set_text_input_focus(object_id surface) -> void {
+    text_input_focus_ = surface;
+    for (const auto& input : text_inputs_) {
+        if (!input->enabled) {
+            continue;
+        }
+        protocol_writer writer;
+        if (surface == 0) {
+            generated::zwp_text_input_v3::event_leave event{};
+            if (auto encoded =
+                    generated::zwp_text_input_v3::event_leave::encode(writer, input->id, event);
+                encoded) {
+                static_cast<void>(service_->queue_event(writer));
+            }
+        } else {
+            generated::zwp_text_input_v3::event_enter event{};
+            std::get<0>(event.arguments) = surface;
+            if (auto encoded =
+                    generated::zwp_text_input_v3::event_enter::encode(writer, input->id, event);
+                encoded) {
+                static_cast<void>(service_->queue_event(writer));
+            }
+        }
+    }
 }
 
 auto idle_inhibitor_object::request_destroy() -> result<void> {
@@ -1335,6 +1476,16 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<subcompositor_object, generated::wl_subcompositor>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::zwp_tablet_manager_v2::name) {
+        auto* object = store(tablet_managers_, tablet_manager_object{this, id});
+        return add_object<tablet_manager_object, generated::zwp_tablet_manager_v2>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_text_input_manager_v3::name) {
+        auto* object = store(text_input_managers_, text_input_manager_object{this, id});
+        return add_object<text_input_manager_object, generated::zwp_text_input_manager_v3>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::zxdg_exporter_v1::name) {
         auto* object = store(exporters_, exporter_object{this, id});
         return add_object<exporter_object, generated::zxdg_exporter_v1>(
@@ -1624,6 +1775,10 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(importers_, id));
     static_cast<void>(discard_entry(exported_surfaces_, id));
     static_cast<void>(discard_entry(imported_surfaces_, id));
+    static_cast<void>(discard_entry(tablet_managers_, id));
+    static_cast<void>(discard_entry(tablet_seats_, id));
+    static_cast<void>(discard_entry(text_input_managers_, id));
+    static_cast<void>(discard_entry(text_inputs_, id));
 }
 
 auto core_protocol::set_defer_frame_callbacks(bool value) noexcept -> void {

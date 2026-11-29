@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `zwp_tablet_manager_v2`/tablet seats and `zwp_text_input_v3` with manager,
+  enable/disable, surrounding text, content type, cursor rectangle, commit/done, and
+  keyboard-focus enter/leave events.
 - Implemented `zwp_linux_dmabuf_feedback_v1` objects with format tables, main/target
   device, tranche formats, and done events. Queued file descriptors are duplicated by the
   connection and closed after send, fixing EBADF delivery failures; linux-dmabuf v4 is

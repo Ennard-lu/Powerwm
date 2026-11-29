@@ -2915,6 +2915,7 @@ auto test_popup_positioning() -> bool {
     std::vector<std::byte> input;
     std::vector<pwm::handle_t> fds;
     if (!drain_client(client, input, fds)) {
+        std::println(stderr, "desktop debug drain");
         return false;
     }
     bool saw_popup_done = false;
@@ -3225,6 +3226,8 @@ auto test_desktop_protocols() -> bool {
     const u32 shortcuts_global = display.add_global("zwp_keyboard_shortcuts_inhibit_manager_v1", 1);
     const u32 relative_global = display.add_global("zwp_relative_pointer_manager_v1", 1);
     const u32 constraints_global = display.add_global("zwp_pointer_constraints_v1", 1);
+    const u32 tablet_global = display.add_global("zwp_tablet_manager_v2", 1);
+    const u32 text_input_global = display.add_global("zwp_text_input_manager_v3", 1);
 
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
@@ -3244,6 +3247,8 @@ auto test_desktop_protocols() -> bool {
     bind_global(shortcuts_global, "zwp_keyboard_shortcuts_inhibit_manager_v1", 1, 5);
     bind_global(relative_global, "zwp_relative_pointer_manager_v1", 1, 6);
     bind_global(constraints_global, "zwp_pointer_constraints_v1", 1, 7);
+    bind_global(tablet_global, "zwp_tablet_manager_v2", 1, 14);
+    bind_global(text_input_global, "zwp_text_input_manager_v3", 1, 15);
     static_cast<void>(requests.begin_message(3, 0));
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.end_message());
@@ -3274,6 +3279,18 @@ auto test_desktop_protocols() -> bool {
     static_cast<void>(requests.write_object(0));
     static_cast<void>(requests.write_u32(2));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(14, 0));
+    static_cast<void>(requests.write_new_id(16));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(15, 1));
+    static_cast<void>(requests.write_new_id(17));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(17, 1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(17, 7));
+    static_cast<void>(requests.end_message());
 
     auto sent = client.send(requests.bytes(), requests.fds());
     if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
@@ -3281,13 +3298,15 @@ auto test_desktop_protocols() -> bool {
     }
     if (server.objects().find(9) == nullptr || server.objects().find(10) == nullptr ||
         server.objects().find(11) == nullptr || server.objects().find(12) == nullptr ||
-        server.objects().find(13) == nullptr) {
+        server.objects().find(13) == nullptr || server.objects().find(16) == nullptr ||
+        server.objects().find(17) == nullptr) {
         return false;
     }
     const auto constraint = display.pointer_constraint(8);
     if (!constraint || !*constraint) {
         return false;
     }
+    static_cast<void>(display.send_keyboard_enter(8));
     if (auto relative = display.send_relative_motion(1, 2, 3.0, 4.0, 3.0, 4.0);
         !relative || !server.flush()) {
         return false;
@@ -3302,6 +3321,8 @@ auto test_desktop_protocols() -> bool {
     pwm::u32 locked = 0;
     pwm::u32 confined = 0;
     pwm::u32 relative = 0;
+    pwm::u32 text_enter = 0;
+    pwm::u32 text_done = 0;
     pwm::usize offset = 0;
     while (offset + sizeof(wayland::message_header) <= input.size()) {
         auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
@@ -3318,6 +3339,10 @@ auto test_desktop_protocols() -> bool {
             ++locked;
         } else if (header->object == 13 && header->opcode == 0) {
             ++confined;
+        } else if (header->object == 17 && header->opcode == 0) {
+            ++text_enter;
+        } else if (header->object == 17 && header->opcode == 5) {
+            ++text_done;
         } else if (header->object == 11 && header->opcode == 0) {
             auto event = generated::zwp_relative_pointer_v1::event_relative_motion::decode(reader);
             if (!event) {
@@ -3327,7 +3352,8 @@ auto test_desktop_protocols() -> bool {
         }
         offset += header->size;
     }
-    return active == 1 && locked == 1 && confined == 1 && relative == 1;
+    return active == 1 && locked == 1 && confined == 1 && relative == 1 && text_enter == 1 &&
+           text_done == 1;
 }
 
 auto test_xdg_foreign() -> bool {
