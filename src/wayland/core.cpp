@@ -422,6 +422,35 @@ auto input_panel_manager_object::request_get_input_panel_surface(object_id panel
     return {};
 }
 
+auto tablet_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tablet_tool_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tablet_tool_object::request_set_cursor(u32 serial, object_id surface, i32 hotspot_x,
+                                            i32 hotspot_y) -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(surface);
+    static_cast<void>(hotspot_x);
+    static_cast<void>(hotspot_y);
+    return {};
+}
+
+auto tablet_pad_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto tablet_pad_object::request_set_feedback(u32 button, std::string_view description, u32 serial)
+    -> result<void> {
+    static_cast<void>(button);
+    static_cast<void>(description);
+    static_cast<void>(serial);
+    return {};
+}
+
 auto tablet_seat_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
 }
@@ -434,8 +463,140 @@ auto tablet_manager_object::request_get_tablet_seat(object_id tablet_seat, objec
     -> result<void> {
     static_cast<void>(seat);
     auto* object = core->store(core->tablet_seats_, tablet_seat_object{core, tablet_seat});
-    return add_object<tablet_seat_object, generated::zwp_tablet_seat_v2>(
-        core->service().connection_ref().objects(), tablet_seat, *object);
+    if (auto added = add_object<tablet_seat_object, generated::zwp_tablet_seat_v2>(
+            core->service().connection_ref().objects(), tablet_seat, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+
+    const object_id tablet = core->next_server_id_++;
+    auto* tablet_entry = core->store(core->tablets_, tablet_object{core, tablet});
+    if (auto added = add_object<tablet_object, generated::zwp_tablet_v2>(
+            core->service().connection_ref().objects(), tablet, *tablet_entry, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_tablet_seat_v2::event_tablet_added tablet_added{};
+    std::get<0>(tablet_added.arguments) = tablet;
+    protocol_writer tablet_writer;
+    if (auto encoded = generated::zwp_tablet_seat_v2::event_tablet_added::encode(
+            tablet_writer, tablet_seat, tablet_added);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tablet_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_v2::event_name tablet_name{};
+    std::get<0>(tablet_name.arguments) = std::string_view{"powerwm tablet"};
+    protocol_writer name_writer;
+    if (auto encoded =
+            generated::zwp_tablet_v2::event_name::encode(name_writer, tablet, tablet_name);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(name_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_v2::event_done tablet_done{};
+    protocol_writer tablet_done_writer;
+    if (auto encoded =
+            generated::zwp_tablet_v2::event_done::encode(tablet_done_writer, tablet, tablet_done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tablet_done_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    const object_id tool = core->next_server_id_++;
+    auto* tool_object = core->store(core->tablet_tools_, tablet_tool_object{core, tool});
+    if (auto added = add_object<tablet_tool_object, generated::zwp_tablet_tool_v2>(
+            core->service().connection_ref().objects(), tool, *tool_object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_tablet_seat_v2::event_tool_added tool_added{};
+    std::get<0>(tool_added.arguments) = tool;
+    protocol_writer tool_writer;
+    if (auto encoded = generated::zwp_tablet_seat_v2::event_tool_added::encode(
+            tool_writer, tablet_seat, tool_added);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tool_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_tool_v2::event_type tool_type{};
+    std::get<0>(tool_type.arguments) = 0;
+    protocol_writer tool_type_writer;
+    if (auto encoded =
+            generated::zwp_tablet_tool_v2::event_type::encode(tool_type_writer, tool, tool_type);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tool_type_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_tool_v2::event_capability capability{};
+    std::get<0>(capability.arguments) = 0;
+    protocol_writer capability_writer;
+    if (auto encoded = generated::zwp_tablet_tool_v2::event_capability::encode(capability_writer,
+                                                                               tool, capability);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(capability_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_tool_v2::event_done tool_done{};
+    protocol_writer tool_done_writer;
+    if (auto encoded =
+            generated::zwp_tablet_tool_v2::event_done::encode(tool_done_writer, tool, tool_done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tool_done_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+
+    const object_id pad = core->next_server_id_++;
+    auto* pad_object = core->store(core->tablet_pads_, tablet_pad_object{core, pad});
+    if (auto added = add_object<tablet_pad_object, generated::zwp_tablet_pad_v2>(
+            core->service().connection_ref().objects(), pad, *pad_object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_tablet_seat_v2::event_pad_added pad_added{};
+    std::get<0>(pad_added.arguments) = pad;
+    protocol_writer pad_writer;
+    if (auto encoded = generated::zwp_tablet_seat_v2::event_pad_added::encode(
+            pad_writer, tablet_seat, pad_added);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(pad_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_pad_v2::event_path pad_path{};
+    std::get<0>(pad_path.arguments) = std::string_view{"/dev/input/powerwm-pad"};
+    protocol_writer pad_path_writer;
+    if (auto encoded =
+            generated::zwp_tablet_pad_v2::event_path::encode(pad_path_writer, pad, pad_path);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(pad_path_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_tablet_pad_v2::event_done pad_done{};
+    protocol_writer pad_done_writer;
+    if (auto encoded =
+            generated::zwp_tablet_pad_v2::event_done::encode(pad_done_writer, pad, pad_done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(pad_done_writer);
 }
 
 auto text_input_object::request_destroy() -> result<void> {
@@ -1950,6 +2111,9 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(imported_surfaces_, id));
     static_cast<void>(discard_entry(tablet_managers_, id));
     static_cast<void>(discard_entry(tablet_seats_, id));
+    static_cast<void>(discard_entry(tablets_, id));
+    static_cast<void>(discard_entry(tablet_tools_, id));
+    static_cast<void>(discard_entry(tablet_pads_, id));
     static_cast<void>(discard_entry(text_input_managers_, id));
     static_cast<void>(discard_entry(text_inputs_, id));
     static_cast<void>(discard_entry(input_methods_, id));

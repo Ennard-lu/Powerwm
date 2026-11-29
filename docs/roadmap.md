@@ -215,7 +215,8 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
-- [x] tablet manager/seat and text-input v3 objects with focus enter/leave and done;
+- [x] tablet manager/seat with tablet/tool/pad device objects and added events;
+- [x] text-input v3 with focus enter/leave and done;
 - [x] input-method v1/context and input-panel objects with text-input handoff;
 - [x] `zwp_linux_dmabuf_feedback_v1` object events with linux-dmabuf v4 advertised;
   Alacritty dmabuf surfaces render;

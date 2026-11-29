@@ -449,6 +449,31 @@ struct input_panel_manager_object {
         -> result<void>;
 };
 
+struct tablet_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct tablet_tool_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_set_cursor(u32 serial, object_id surface, i32 hotspot_x,
+                                          i32 hotspot_y) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct tablet_pad_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_set_feedback(u32 button, std::string_view description, u32 serial)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
 struct tablet_seat_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -853,6 +878,9 @@ class core_protocol {
     friend struct exported_object;
     friend struct imported_object;
     friend struct tablet_manager_object;
+    friend struct tablet_object;
+    friend struct tablet_tool_object;
+    friend struct tablet_pad_object;
     friend struct text_input_manager_object;
     friend struct text_input_object;
     friend struct input_method_object;
@@ -930,6 +958,9 @@ class core_protocol {
     std::vector<std::unique_ptr<imported_object>> imported_surfaces_;
     std::vector<std::unique_ptr<tablet_manager_object>> tablet_managers_;
     std::vector<std::unique_ptr<tablet_seat_object>> tablet_seats_;
+    std::vector<std::unique_ptr<tablet_object>> tablets_;
+    std::vector<std::unique_ptr<tablet_tool_object>> tablet_tools_;
+    std::vector<std::unique_ptr<tablet_pad_object>> tablet_pads_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;
