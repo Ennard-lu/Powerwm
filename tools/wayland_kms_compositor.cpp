@@ -175,6 +175,11 @@ struct compositor_state {
     std::optional<pwm::u32> connector_filter;
     bool super_pressed = false;
     std::chrono::steady_clock::time_point last_terminal{};
+    struct repeat_key {
+        pwm::u32 code = 0;
+        std::chrono::steady_clock::time_point next{};
+    };
+    std::vector<repeat_key> repeat_keys;
     pwm::u32 next_client = 1;
     bool session_enabled = false;
     bool waiting_for_flip = false;
@@ -216,8 +221,25 @@ auto on_presentation_feedback(void* context, const wayland::presentation_feedbac
         {.client = session.index, .feedback = feedback.feedback});
 }
 
+auto on_cursor(void* context, const wayland::cursor_event& event) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    if (event.surface == 0) {
+        session.compositor->scene->hide_cursor();
+    }
+}
+
 auto on_client_commit(void* context, const wayland::surface_commit_event& commit) -> void {
     auto& session = *static_cast<client_session*>(context);
+    pwm::i32 hotspot_x = 0;
+    pwm::i32 hotspot_y = 0;
+    if (session.display.cursor_hotspot(commit.surface, hotspot_x, hotspot_y)) {
+        if (auto applied = session.compositor->scene->set_cursor(commit, hotspot_x, hotspot_y);
+            !applied) {
+            std::println(stderr, "cursor commit error: {}", applied.error().message);
+        }
+        static_cast<void>(session.connection.flush());
+        return;
+    }
     const pwm::u64 key = (static_cast<pwm::u64>(session.index) << 32U) | commit.surface;
     if (auto applied = session.compositor->scene->on_commit(key, commit); !applied) {
         std::println(stderr, "client {} commit error: {}", session.index, applied.error().message);
@@ -727,6 +749,7 @@ auto accept_client(compositor_state& state) -> void {
     }
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
+    session->display.set_cursor_callback(on_cursor, session.get());
     session->display.set_subsurface_position_callback(on_subsurface_position, session.get());
     session->display.set_defer_frame_callbacks(true);
     session->display.set_data_source_callback(on_data_source, session.get());
@@ -940,6 +963,28 @@ auto on_input_event(void* context, event::poll_event) -> void {
                 std::println("exit requested via shortcut");
                 state.running = false;
             }
+            const bool modifier_key = input_event->key_code == 29 || input_event->key_code == 42 ||
+                                      input_event->key_code == 54 || input_event->key_code == 56 ||
+                                      input_event->key_code == 100 ||
+                                      input_event->key_code == 125 ||
+                                      input_event->key_code == 126 ||
+                                      input_event->key_code == 133 || input_event->key_code == 134;
+            const auto repeat_now = std::chrono::steady_clock::now();
+            if (input_event->pressed && !modifier_key) {
+                const bool held = std::any_of(state.repeat_keys.begin(), state.repeat_keys.end(),
+                                              [&](compositor_state::repeat_key const& key) {
+                                                  return key.code == input_event->key_code;
+                                              });
+                if (!held) {
+                    state.repeat_keys.push_back(
+                        {.code = input_event->key_code,
+                         .next = repeat_now + std::chrono::milliseconds{500}});
+                }
+            } else if (!input_event->pressed) {
+                std::erase_if(state.repeat_keys, [&](compositor_state::repeat_key const& key) {
+                    return key.code == input_event->key_code;
+                });
+            }
             for (const auto& session : state.clients) {
                 if (session->closed) {
                     continue;
@@ -951,10 +996,15 @@ auto on_input_event(void* context, event::poll_event) -> void {
             continue;
         }
         if (input_event->type == input::input_event_type::pointer_motion) {
+            if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+                std::println("motion dx={} dy={} cursor=({},{})", input_event->dx, input_event->dy,
+                             state.cursor_x, state.cursor_y);
+            }
             state.cursor_x = std::clamp(state.cursor_x + input_event->dx, 0.0,
                                         static_cast<pwm::f64>(state.output->mode.width_px() - 1));
             state.cursor_y = std::clamp(state.cursor_y + input_event->dy, 0.0,
                                         static_cast<pwm::f64>(state.output->mode.height_px() - 1));
+            state.scene->move_cursor(state.cursor_x, state.cursor_y);
             update_drag_focus(state);
             motion_drag(state, input_event->time_ms);
             const auto hit = state.scene->hit_test(state.cursor_x, state.cursor_y);
@@ -1451,6 +1501,27 @@ auto on_timer(void* context, event::poll_event) -> void {
     if (screenshot_requested != 0) {
         screenshot_requested = 0;
         dump_frame(state);
+    }
+    const auto repeat_now = std::chrono::steady_clock::now();
+    for (auto& key : state.repeat_keys) {
+        if (repeat_now < key.next) {
+            continue;
+        }
+        key.next = repeat_now + std::chrono::milliseconds{33};
+        if (std::getenv("POWERWM_DEBUG_INPUT") != nullptr) {
+            std::println("repeat key={}", key.code);
+        }
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(repeat_now.time_since_epoch())
+                .count();
+        for (const auto& session : state.clients) {
+            if (session->closed) {
+                continue;
+            }
+            static_cast<void>(
+                session->display.send_keyboard_key(static_cast<pwm::u32>(elapsed), key.code, true));
+            static_cast<void>(session->connection.flush());
+        }
     }
     if (!state.session_enabled) {
         return;

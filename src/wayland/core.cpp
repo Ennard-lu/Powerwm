@@ -262,9 +262,10 @@ auto output_object::request_release() -> result<void> {
 auto pointer_object::request_set_cursor(u32 serial, object_id surface, i32 hotspot_x, i32 hotspot_y)
     -> result<void> {
     static_cast<void>(serial);
-    static_cast<void>(surface);
-    static_cast<void>(hotspot_x);
-    static_cast<void>(hotspot_y);
+    cursor_surface = surface;
+    this->hotspot_x = hotspot_x;
+    this->hotspot_y = hotspot_y;
+    core->service().notify_cursor(surface, hotspot_x, hotspot_y);
     return {};
 }
 
@@ -1273,6 +1274,17 @@ auto core_protocol::synced_subsurface(object_id surface) const noexcept -> bool 
     for (const auto& object : subsurfaces_) {
         if (object->surface == surface) {
             return object->sync;
+        }
+    }
+    return false;
+}
+
+auto core_protocol::cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool {
+    for (const auto& pointer : pointers_) {
+        if (pointer->cursor_surface == surface && surface != 0) {
+            x = pointer->hotspot_x;
+            y = pointer->hotspot_y;
+            return true;
         }
     }
     return false;

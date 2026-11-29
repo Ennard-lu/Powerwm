@@ -588,6 +588,22 @@ auto display_service::send_selection(object_id offer) -> result<void> {
     return core_.send_selection(offer);
 }
 
+auto display_service::set_cursor_callback(cursor_callback callback, void* context) noexcept
+    -> void {
+    cursor_callback_ = callback;
+    cursor_context_ = context;
+}
+
+auto display_service::notify_cursor(object_id surface, i32 hotspot_x, i32 hotspot_y) -> void {
+    if (cursor_callback_ != nullptr) {
+        cursor_callback_(cursor_context_, {surface, hotspot_x, hotspot_y});
+    }
+}
+
+auto display_service::cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool {
+    return core_.cursor_hotspot(surface, x, y);
+}
+
 auto display_service::set_defer_frame_callbacks(bool value) noexcept -> void {
     core_.set_defer_frame_callbacks(value);
 }

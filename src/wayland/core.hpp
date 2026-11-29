@@ -358,6 +358,9 @@ struct output_object {
 struct pointer_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    object_id cursor_surface = 0;
+    i32 hotspot_x = 0;
+    i32 hotspot_y = 0;
 
     [[nodiscard]] auto request_set_cursor(u32 serial, object_id surface, i32 hotspot_x,
                                           i32 hotspot_y) -> result<void>;
@@ -515,6 +518,7 @@ class core_protocol {
 
     [[nodiscard]] auto synced_subsurface(object_id surface) const noexcept -> bool;
     [[nodiscard]] auto notify_surface(surface_object& surface) -> result<void>;
+    [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
     [[nodiscard]] auto apply_synced_children(object_id parent) -> result<void>;
 
     [[nodiscard]] auto subsurface_objects() const -> std::vector<const subsurface_object*>;

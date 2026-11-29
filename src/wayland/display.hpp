@@ -40,6 +40,14 @@ struct data_source_event {
     std::span<const std::string> mime_types;
 };
 
+struct cursor_event {
+    object_id surface = 0;
+    i32 hotspot_x = 0;
+    i32 hotspot_y = 0;
+};
+
+using cursor_callback = auto (*)(void* context, const cursor_event& event) -> void;
+
 using data_source_callback = auto (*)(void* context, const data_source_event& event) -> void;
 using data_source_destroyed_callback = auto (*)(void* context, object_id source) -> void;
 
@@ -243,6 +251,12 @@ class display_service {
 
     [[nodiscard]] auto send_selection(object_id offer) -> result<void>;
 
+    auto set_cursor_callback(cursor_callback callback, void* context) noexcept -> void;
+
+    auto notify_cursor(object_id surface, i32 hotspot_x, i32 hotspot_y) -> void;
+
+    [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
+
     auto set_defer_frame_callbacks(bool value) noexcept -> void;
 
     [[nodiscard]] auto flush_frame_callbacks() -> result<void>;
@@ -377,6 +391,8 @@ class display_service {
     display_object display_;
     core_protocol core_;
     xdg_shell_protocol xdg_;
+    cursor_callback cursor_callback_ = nullptr;
+    void* cursor_context_ = nullptr;
     presentation_feedback_callback presentation_callback_ = nullptr;
     void* presentation_context_ = nullptr;
     data_source_callback data_source_callback_ = nullptr;

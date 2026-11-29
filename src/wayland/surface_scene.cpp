@@ -21,6 +21,11 @@ surface_scene::surface_scene(const vulkanpp::device& device, u32 output_width,
     background_.set_bounds({0, 0, static_cast<i32>(output_width), static_cast<i32>(output_height)});
     background_.set_style({.fill = {.red = 0.03F, .green = 0.04F, .blue = 0.06F, .alpha = 1.0F}});
     graph_.root().add_child(background_);
+    cursor_node_ = scene::node{0xFFFF'FFFFULL};
+    cursor_texture_id_ = next_texture_id_++;
+    cursor_node_.set_texture(cursor_texture_id_);
+    cursor_node_.set_visible(false);
+    graph_.root().add_child(cursor_node_);
 }
 
 auto surface_scene::find_surface(u64 surface) noexcept -> surface_entry* {
@@ -196,6 +201,82 @@ auto surface_scene::hit_test(f64 x, f64 y) const noexcept -> std::optional<u64> 
     return std::nullopt;
 }
 
+auto surface_scene::set_cursor(const surface_commit_event& event, i32 hotspot_x, i32 hotspot_y)
+    -> result<void> {
+    if (event.buffer == 0) {
+        hide_cursor();
+        return {};
+    }
+    if (event.width <= 0 || event.height <= 0 || event.is_dmabuf) {
+        return std::unexpected(
+            make_error(error_code::unsupported, "cursor buffer is unsupported"));
+    }
+    if (event.format != shm_argb8888 && event.format != shm_xrgb8888) {
+        return std::unexpected(
+            make_error(error_code::unsupported, "cursor format is unsupported"));
+    }
+    const bool opaque = event.format == shm_xrgb8888;
+    std::vector<std::byte> converted;
+    std::span<const std::byte> pixels = event.pixels;
+    if (opaque) {
+        converted.assign(event.pixels.begin(), event.pixels.end());
+        for (usize index = 3; index < converted.size(); index += 4) {
+            converted[index] = std::byte{0xFF};
+        }
+        pixels = converted;
+    }
+    const vulkanpp::texture_data data{
+        .pixels = pixels,
+        .stride_bytes = static_cast<u32>(event.stride),
+        .format = vulkanpp::texture_format::bgra8,
+    };
+    if (cursor_texture_ == nullptr || cursor_texture_->width_px() != static_cast<u32>(event.width) ||
+        cursor_texture_->height_px() != static_cast<u32>(event.height)) {
+        auto created = vulkanpp::create_texture(*device_, static_cast<u32>(event.width),
+                                                static_cast<u32>(event.height), data);
+        if (!created) {
+            return std::unexpected(created.error());
+        }
+        cursor_texture_ = std::make_unique<vulkanpp::texture>(std::move(*created));
+    } else if (auto updated = cursor_texture_->update(data); !updated) {
+        return std::unexpected(updated.error());
+    }
+    cursor_hotspot_x_ = hotspot_x;
+    cursor_hotspot_y_ = hotspot_y;
+    cursor_node_.set_visible(true);
+    graph_.root().remove_child(cursor_node_);
+    graph_.root().add_child(cursor_node_);
+    move_cursor(cursor_x_, cursor_y_);
+    rebuild_bindings();
+    return {};
+}
+
+auto surface_scene::move_cursor(f64 x, f64 y) noexcept -> void {
+    cursor_x_ = x;
+    cursor_y_ = y;
+    if (cursor_texture_ == nullptr) {
+        return;
+    }
+    const base::recti bounds{static_cast<i32>(x) - cursor_hotspot_x_,
+                             static_cast<i32>(y) - cursor_hotspot_y_,
+                             static_cast<i32>(cursor_texture_->width_px()),
+                             static_cast<i32>(cursor_texture_->height_px())};
+    const base::recti old_bounds = cursor_node_.bounds();
+    auto transaction = graph_.begin();
+    transaction.move(cursor_node_, bounds);
+    graph_.add_damage(transaction.commit());
+    graph_.add_damage(old_bounds);
+}
+
+auto surface_scene::hide_cursor() noexcept -> void {
+    if (!cursor_node_.visible()) {
+        return;
+    }
+    const base::recti old_bounds = cursor_node_.bounds();
+    cursor_node_.set_visible(false);
+    graph_.add_damage(old_bounds);
+}
+
 auto surface_scene::scene_graph() noexcept -> scene::scene& {
     return graph_;
 }
@@ -210,6 +291,9 @@ auto surface_scene::rebuild_bindings() -> void {
         if (entry->texture != nullptr && entry->texture->valid()) {
             bindings_.push_back({.id = entry->texture_id, .texture = entry->texture.get()});
         }
+    }
+    if (cursor_texture_ != nullptr && cursor_texture_->valid()) {
+        bindings_.push_back({.id = cursor_texture_id_, .texture = cursor_texture_.get()});
     }
 }
 

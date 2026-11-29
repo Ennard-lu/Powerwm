@@ -142,6 +142,10 @@ pre-1.0 `0.x.y` convention.
   captures, with no present errors.
 - `POWERWM_FLIP_CAPTURE_DIR` captures every completed page flip (flip index + presented
   buffer) for frame-synchronized visual validation.
+- Keyboard repeat: held non-modifier keys repeat after a 500 ms delay at 33 ms intervals
+  with compositor-generated key press events.
+- Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
+  scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
 - `wl_surface.enter` and `wl_surface.leave` events when a surface maps or unmaps on the
   bound `wl_output` objects.
 - `xdg_popup.grab` tracking with `popup_done` delivered when a click lands outside the

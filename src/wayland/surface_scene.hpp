@@ -32,6 +32,13 @@ class surface_scene {
 
     [[nodiscard]] auto hit_test(f64 x, f64 y) const noexcept -> std::optional<u64>;
 
+    [[nodiscard]] auto set_cursor(const surface_commit_event& event, i32 hotspot_x,
+                                  i32 hotspot_y) -> result<void>;
+
+    auto move_cursor(f64 x, f64 y) noexcept -> void;
+
+    auto hide_cursor() noexcept -> void;
+
     [[nodiscard]] auto scene_graph() noexcept -> scene::scene&;
 
     [[nodiscard]] auto textures() const noexcept -> std::span<const render::texture_binding>;
@@ -54,6 +61,13 @@ class surface_scene {
     const vulkanpp::device* device_;
     scene::scene graph_;
     scene::node background_;
+    scene::node cursor_node_;
+    std::unique_ptr<vulkanpp::texture> cursor_texture_;
+    scene::texture_id cursor_texture_id_ = 0;
+    i32 cursor_hotspot_x_ = 0;
+    i32 cursor_hotspot_y_ = 0;
+    f64 cursor_x_ = 0.0;
+    f64 cursor_y_ = 0.0;
     scene::texture_id next_texture_id_ = 1;
     std::vector<std::unique_ptr<surface_entry>> surfaces_;
     std::vector<render::texture_binding> bindings_;
