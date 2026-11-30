@@ -9,6 +9,7 @@
 #include <background_effect_bindings.hpp>
 #include <capture_source_bindings.hpp>
 #include <chrono>
+#include <color_management_bindings.hpp>
 #include <color_representation_bindings.hpp>
 #include <commit_timing_bindings.hpp>
 #include <content_type_bindings.hpp>
@@ -743,6 +744,249 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto color_description_object::request_get_information(object_id information) -> result<void> {
+    auto* object =
+        core->store(core->color_informations_, color_information_object{core, information});
+    if (auto added = add_object<color_information_object, generated::wp_image_description_info_v1>(
+            core->service().connection_ref().objects(), information, *object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::wp_image_description_info_v1::event_primaries_named primaries{};
+    std::get<0>(primaries.arguments) = 1U;
+    protocol_writer primaries_writer;
+    if (auto encoded = generated::wp_image_description_info_v1::event_primaries_named::encode(
+            primaries_writer, information, primaries);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(primaries_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::wp_image_description_info_v1::event_tf_named tf{};
+    std::get<0>(tf.arguments) = 1U;
+    protocol_writer tf_writer;
+    if (auto encoded = generated::wp_image_description_info_v1::event_tf_named::encode(
+            tf_writer, information, tf);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(tf_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::wp_image_description_info_v1::event_luminances luminances{};
+    std::get<0>(luminances.arguments) = 2000U;
+    std::get<1>(luminances.arguments) = 500U;
+    std::get<2>(luminances.arguments) = 100U;
+    protocol_writer luminances_writer;
+    if (auto encoded = generated::wp_image_description_info_v1::event_luminances::encode(
+            luminances_writer, information, luminances);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(luminances_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::wp_image_description_info_v1::event_done done{};
+    protocol_writer done_writer;
+    if (auto encoded = generated::wp_image_description_info_v1::event_done::encode(
+            done_writer, information, done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(done_writer);
+}
+
+auto color_description_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_icc_creator_object::request_set_icc_file(handle_t fd, u32 icc_offset, u32 icc_size)
+    -> result<void> {
+    icc_file = platform::wayland::file_descriptor::adopt(fd);
+    offset = icc_offset;
+    size = icc_size;
+    return {};
+}
+
+auto color_icc_creator_object::request_create(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_params_creator_object::request_set_tf_named(u32 value) -> result<void> {
+    tf_named = value;
+    return {};
+}
+
+auto color_params_creator_object::request_set_tf_power(u32 value) -> result<void> {
+    tf_power_value = value;
+    return {};
+}
+
+auto color_params_creator_object::request_set_primaries_named(u32 value) -> result<void> {
+    primaries_named = value;
+    return {};
+}
+
+auto color_params_creator_object::request_set_primaries(i32 x1, i32 y1, i32 x2, i32 y2, i32 x3,
+                                                        i32 y3, i32 white_x, i32 white_y)
+    -> result<void> {
+    static_cast<void>(x1);
+    static_cast<void>(y1);
+    static_cast<void>(x2);
+    static_cast<void>(y2);
+    static_cast<void>(x3);
+    static_cast<void>(y3);
+    static_cast<void>(white_x);
+    static_cast<void>(white_y);
+    return {};
+}
+
+auto color_params_creator_object::request_set_luminances(u32 min, u32 max, u32 reference)
+    -> result<void> {
+    min_luminance = min;
+    max_luminance = max;
+    reference_luminance = reference;
+    return {};
+}
+
+auto color_params_creator_object::request_set_mastering_display_primaries(i32 x1, i32 y1, i32 x2,
+                                                                          i32 y2, i32 x3, i32 y3,
+                                                                          i32 white_x, i32 white_y)
+    -> result<void> {
+    static_cast<void>(x1);
+    static_cast<void>(y1);
+    static_cast<void>(x2);
+    static_cast<void>(y2);
+    static_cast<void>(x3);
+    static_cast<void>(y3);
+    static_cast<void>(white_x);
+    static_cast<void>(white_y);
+    return {};
+}
+
+auto color_params_creator_object::request_set_mastering_luminance(u32 min, u32 max)
+    -> result<void> {
+    static_cast<void>(min);
+    static_cast<void>(max);
+    return {};
+}
+
+auto color_params_creator_object::request_set_max_cll(u32 value) -> result<void> {
+    static_cast<void>(value);
+    return {};
+}
+
+auto color_params_creator_object::request_set_max_fall(u32 value) -> result<void> {
+    static_cast<void>(value);
+    return {};
+}
+
+auto color_params_creator_object::request_create(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_output_object::request_get_image_description(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_output_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_surface_object::request_set_image_description(object_id image_description, u32 value)
+    -> result<void> {
+    description = image_description;
+    intent = value;
+    return {};
+}
+
+auto color_surface_object::request_unset_image_description() -> result<void> {
+    description = 0;
+    intent = 0;
+    return {};
+}
+
+auto color_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_feedback_object::request_get_preferred(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_feedback_object::request_get_preferred_parametric(object_id creator) -> result<void> {
+    auto* object =
+        core->store(core->color_params_creators_, color_params_creator_object{core, creator});
+    return add_object<color_params_creator_object,
+                      generated::wp_image_description_creator_params_v1>(
+        core->service().connection_ref().objects(), creator, *object);
+}
+
+auto color_feedback_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_manager_object::request_get_output(object_id color_output, object_id output)
+    -> result<void> {
+    auto* object =
+        core->store(core->color_outputs_, color_output_object{core, color_output, output});
+    return add_object<color_output_object, generated::wp_color_management_output_v1>(
+        core->service().connection_ref().objects(), color_output, *object);
+}
+
+auto color_manager_object::request_get_surface(object_id color_surface, object_id surface)
+    -> result<void> {
+    auto* object =
+        core->store(core->color_surfaces_, color_surface_object{core, color_surface, surface});
+    return add_object<color_surface_object, generated::wp_color_management_surface_v1>(
+        core->service().connection_ref().objects(), color_surface, *object);
+}
+
+auto color_manager_object::request_get_surface_feedback(object_id feedback, object_id surface)
+    -> result<void> {
+    auto* object =
+        core->store(core->color_feedbacks_, color_feedback_object{core, feedback, surface});
+    return add_object<color_feedback_object, generated::wp_color_management_surface_feedback_v1>(
+        core->service().connection_ref().objects(), feedback, *object);
+}
+
+auto color_manager_object::request_create_icc_creator(object_id creator) -> result<void> {
+    auto* object = core->store(core->color_icc_creators_, color_icc_creator_object{core, creator});
+    return add_object<color_icc_creator_object, generated::wp_image_description_creator_icc_v1>(
+        core->service().connection_ref().objects(), creator, *object);
+}
+
+auto color_manager_object::request_create_parametric_creator(object_id creator) -> result<void> {
+    auto* object =
+        core->store(core->color_params_creators_, color_params_creator_object{core, creator});
+    return add_object<color_params_creator_object,
+                      generated::wp_image_description_creator_params_v1>(
+        core->service().connection_ref().objects(), creator, *object);
+}
+
+auto color_manager_object::request_create_windows_scrgb(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_manager_object::request_get_image_description(object_id description, object_id reference)
+    -> result<void> {
+    static_cast<void>(reference);
+    return core->create_color_description(description);
+}
+
+auto color_manager_object::request_create_windows_bt2100(object_id description) -> result<void> {
+    return core->create_color_description(description);
+}
+
+auto color_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto color_reference_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
 }
 
 auto capture_source_object::request_destroy() -> result<void> {
@@ -3364,6 +3608,71 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::wp_color_manager_v1::name) {
+        auto* object = store(color_managers_, color_manager_object{this, id});
+        if (auto added = add_object<color_manager_object, generated::wp_color_manager_v1>(
+                service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        const std::array<std::pair<u16, u32>, 4> supported{
+            {{generated::wp_color_manager_v1::event_supported_intent::opcode, 0U},
+             {generated::wp_color_manager_v1::event_supported_feature::opcode, 1U},
+             {generated::wp_color_manager_v1::event_supported_tf_named::opcode, 1U},
+             {generated::wp_color_manager_v1::event_supported_primaries_named::opcode, 1U}}};
+        generated::wp_color_manager_v1::event_supported_intent intent{};
+        std::get<0>(intent.arguments) = supported[0].second;
+        protocol_writer intent_writer;
+        if (auto encoded = generated::wp_color_manager_v1::event_supported_intent::encode(
+                intent_writer, id, intent);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(intent_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_manager_v1::event_supported_feature feature{};
+        std::get<0>(feature.arguments) = supported[1].second;
+        protocol_writer feature_writer;
+        if (auto encoded = generated::wp_color_manager_v1::event_supported_feature::encode(
+                feature_writer, id, feature);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(feature_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_manager_v1::event_supported_tf_named tf{};
+        std::get<0>(tf.arguments) = supported[2].second;
+        protocol_writer tf_writer;
+        if (auto encoded =
+                generated::wp_color_manager_v1::event_supported_tf_named::encode(tf_writer, id, tf);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(tf_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_manager_v1::event_supported_primaries_named primaries{};
+        std::get<0>(primaries.arguments) = supported[3].second;
+        protocol_writer primaries_writer;
+        if (auto encoded = generated::wp_color_manager_v1::event_supported_primaries_named::encode(
+                primaries_writer, id, primaries);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(primaries_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::wp_color_manager_v1::event_done done{};
+        protocol_writer done_writer;
+        if (auto encoded =
+                generated::wp_color_manager_v1::event_done::encode(done_writer, id, done);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(done_writer);
+    }
     if (interface == generated::ext_output_image_capture_source_manager_v1::name) {
         auto* object =
             store(capture_source_managers_, output_capture_source_manager_object{this, id});
@@ -4094,6 +4403,15 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(explicit_synchronizations_, id));
     static_cast<void>(discard_entry(surface_synchronizations_, id));
     static_cast<void>(discard_entry(buffer_releases_, id));
+    static_cast<void>(discard_entry(color_managers_, id));
+    static_cast<void>(discard_entry(color_outputs_, id));
+    static_cast<void>(discard_entry(color_surfaces_, id));
+    static_cast<void>(discard_entry(color_feedbacks_, id));
+    static_cast<void>(discard_entry(color_icc_creators_, id));
+    static_cast<void>(discard_entry(color_params_creators_, id));
+    static_cast<void>(discard_entry(color_descriptions_, id));
+    static_cast<void>(discard_entry(color_informations_, id));
+    static_cast<void>(discard_entry(color_references_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -4316,6 +4634,54 @@ auto core_protocol::broadcast_data_control_selection(data_control_device_object&
         return {};
     }
     return service_->notify_data_source(source->id, 0);
+}
+
+auto core_protocol::create_color_description(object_id description) -> result<void> {
+    auto* object = store(color_descriptions_, color_description_object{this, description});
+    object->ready = true;
+    if (auto added = add_object<color_description_object, generated::wp_image_description_v1>(
+            service_->connection_ref().objects(), description, *object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::wp_image_description_v1::event_ready2 event{};
+    std::get<0>(event.arguments) = 0U;
+    std::get<1>(event.arguments) = next_color_identity_++;
+    protocol_writer writer;
+    if (auto encoded =
+            generated::wp_image_description_v1::event_ready2::encode(writer, description, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(writer);
+}
+
+auto core_protocol::color_surface_description(object_id surface) const
+    -> std::optional<std::pair<object_id, u32>> {
+    for (const auto& entry : color_surfaces_) {
+        if (entry->surface == surface && entry->description != 0) {
+            return std::pair{entry->description, entry->intent};
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::color_description_ready(object_id description) const -> std::optional<bool> {
+    for (const auto& entry : color_descriptions_) {
+        if (entry->id == description) {
+            return entry->ready;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::color_icc_size(object_id creator) const -> std::optional<u32> {
+    for (const auto& entry : color_icc_creators_) {
+        if (entry->id == creator) {
+            return entry->size;
+        }
+    }
+    return std::nullopt;
 }
 
 auto core_protocol::capture_source(object_id source) const -> std::optional<object_id> {

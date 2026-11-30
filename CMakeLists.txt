@@ -913,6 +913,22 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/color-management-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/color-management-v1.xml"
+    COMMENT "Generating color_management bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -978,6 +994,7 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/color_management_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

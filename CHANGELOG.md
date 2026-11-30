@@ -146,6 +146,8 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `wp_color_manager_v1` with output/surface/feedback objects, ICC and parametric
+  image description creators, image descriptions and information events.
 - Build speed: protocol requests dispatch through generated switch statements instead of
   reflection, `-freflection` is scoped to DRM sources/tools, and a `dev-fast` preset omits
   debug info. Rebuilding after a `core.hpp` change dropped from over 13 minutes to about

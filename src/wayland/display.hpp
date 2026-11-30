@@ -318,6 +318,13 @@ class display_service {
 
     [[nodiscard]] auto capture_source(object_id source) const -> std::optional<object_id>;
 
+    [[nodiscard]] auto color_surface_description(object_id surface) const
+        -> std::optional<std::pair<object_id, u32>>;
+
+    [[nodiscard]] auto color_description_ready(object_id description) const -> std::optional<bool>;
+
+    [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
+
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)

@@ -600,6 +600,113 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct color_description_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    bool ready = false;
+
+    [[nodiscard]] auto request_get_information(object_id information) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct color_information_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+};
+
+struct color_icc_creator_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    platform::wayland::file_descriptor icc_file;
+    u32 offset = 0;
+    u32 size = 0;
+
+    [[nodiscard]] auto request_set_icc_file(handle_t fd, u32 offset, u32 size) -> result<void>;
+    [[nodiscard]] auto request_create(object_id description) -> result<void>;
+};
+
+struct color_params_creator_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    u32 tf_named = 0;
+    u32 tf_power_value = 0;
+    u32 primaries_named = 0;
+    u32 min_luminance = 0;
+    u32 max_luminance = 0;
+    u32 reference_luminance = 0;
+
+    [[nodiscard]] auto request_set_tf_named(u32 value) -> result<void>;
+    [[nodiscard]] auto request_set_tf_power(u32 value) -> result<void>;
+    [[nodiscard]] auto request_set_primaries_named(u32 value) -> result<void>;
+    [[nodiscard]] auto request_set_primaries(i32 x1, i32 y1, i32 x2, i32 y2, i32 x3, i32 y3,
+                                             i32 white_x, i32 white_y) -> result<void>;
+    [[nodiscard]] auto request_set_luminances(u32 min, u32 max, u32 reference) -> result<void>;
+    [[nodiscard]] auto request_set_mastering_display_primaries(i32 x1, i32 y1, i32 x2, i32 y2,
+                                                               i32 x3, i32 y3, i32 white_x,
+                                                               i32 white_y) -> result<void>;
+    [[nodiscard]] auto request_set_mastering_luminance(u32 min, u32 max) -> result<void>;
+    [[nodiscard]] auto request_set_max_cll(u32 value) -> result<void>;
+    [[nodiscard]] auto request_set_max_fall(u32 value) -> result<void>;
+    [[nodiscard]] auto request_create(object_id description) -> result<void>;
+};
+
+struct color_output_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id output = 0;
+
+    [[nodiscard]] auto request_get_image_description(object_id description) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct color_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    object_id description = 0;
+    u32 intent = 0;
+
+    [[nodiscard]] auto request_set_image_description(object_id description, u32 intent)
+        -> result<void>;
+    [[nodiscard]] auto request_unset_image_description() -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct color_feedback_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_get_preferred(object_id description) -> result<void>;
+    [[nodiscard]] auto request_get_preferred_parametric(object_id creator) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct color_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_output(object_id color_output, object_id output) -> result<void>;
+    [[nodiscard]] auto request_get_surface(object_id color_surface, object_id surface)
+        -> result<void>;
+    [[nodiscard]] auto request_get_surface_feedback(object_id feedback, object_id surface)
+        -> result<void>;
+    [[nodiscard]] auto request_create_icc_creator(object_id creator) -> result<void>;
+    [[nodiscard]] auto request_create_parametric_creator(object_id creator) -> result<void>;
+    [[nodiscard]] auto request_create_windows_scrgb(object_id description) -> result<void>;
+    [[nodiscard]] auto request_get_image_description(object_id description, object_id reference)
+        -> result<void>;
+    [[nodiscard]] auto request_create_windows_bt2100(object_id description) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct color_reference_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
 struct capture_source_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1610,6 +1717,13 @@ class core_protocol {
 
     [[nodiscard]] auto capture_source(object_id source) const -> std::optional<object_id>;
 
+    [[nodiscard]] auto color_surface_description(object_id surface) const
+        -> std::optional<std::pair<object_id, u32>>;
+
+    [[nodiscard]] auto color_description_ready(object_id description) const -> std::optional<bool>;
+
+    [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
+
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
@@ -1713,6 +1827,12 @@ class core_protocol {
     friend struct output_capture_source_manager_object;
     friend struct toplevel_capture_source_manager_object;
     friend struct capture_manager_object;
+    friend struct color_manager_object;
+    friend struct color_description_object;
+    friend struct color_output_object;
+    friend struct color_feedback_object;
+    friend struct color_icc_creator_object;
+    friend struct color_params_creator_object;
     friend struct capture_session_object;
     friend struct capture_cursor_session_object;
     friend struct surface_synchronization_object;
@@ -1764,6 +1884,8 @@ class core_protocol {
         -> workspace_manager_object*;
     [[nodiscard]] auto send_workspace_events(workspace_manager_object& manager,
                                              workspace_object& workspace) -> result<void>;
+    [[nodiscard]] auto create_color_description(object_id description) -> result<void>;
+
     [[nodiscard]] auto broadcast_data_control_selection(data_control_device_object& device,
                                                         data_control_source_object* source,
                                                         bool primary) -> result<void>;
@@ -1917,6 +2039,15 @@ class core_protocol {
     std::vector<std::unique_ptr<explicit_synchronization_object>> explicit_synchronizations_;
     std::vector<std::unique_ptr<surface_synchronization_object>> surface_synchronizations_;
     std::vector<std::unique_ptr<buffer_release_object>> buffer_releases_;
+    std::vector<std::unique_ptr<color_manager_object>> color_managers_;
+    std::vector<std::unique_ptr<color_output_object>> color_outputs_;
+    std::vector<std::unique_ptr<color_surface_object>> color_surfaces_;
+    std::vector<std::unique_ptr<color_feedback_object>> color_feedbacks_;
+    std::vector<std::unique_ptr<color_icc_creator_object>> color_icc_creators_;
+    std::vector<std::unique_ptr<color_params_creator_object>> color_params_creators_;
+    std::vector<std::unique_ptr<color_description_object>> color_descriptions_;
+    std::vector<std::unique_ptr<color_information_object>> color_informations_;
+    std::vector<std::unique_ptr<color_reference_object>> color_references_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;
@@ -1939,6 +2070,7 @@ class core_protocol {
     bell_callback bell_callback_ = nullptr;
     void* bell_context_ = nullptr;
     object_id next_server_id_ = 0xff000000;
+    u32 next_color_identity_ = 1;
     bool defer_frame_callbacks_ = false;
     std::vector<object_id> deferred_frame_callbacks_;
 };

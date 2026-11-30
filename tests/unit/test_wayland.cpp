@@ -15,6 +15,7 @@
 #include <background_effect_bindings.hpp>
 #include <capture_source_bindings.hpp>
 #include <chrono>
+#include <color_management_bindings.hpp>
 #include <color_representation_bindings.hpp>
 #include <copy_capture_bindings.hpp>
 #include <cstdlib>
@@ -4848,6 +4849,159 @@ auto test_capture_and_explicit_sync() -> bool {
            release_events == 1;
 }
 
+auto test_color_management() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-color.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 color_global = display.add_global("wp_color_manager_v1", 3);
+
+    auto pipe_result = transport::create_pipe();
+    if (!pipe_result) {
+        return false;
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(color_global, "wp_color_manager_v1", 3, 4);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 2));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.write_object(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 5));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 1));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 3));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 5));
+    static_cast<void>(requests.write_u32(2000));
+    static_cast<void>(requests.write_u32(500));
+    static_cast<void>(requests.write_u32(100));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 0));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(11, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 4));
+    static_cast<void>(requests.write_new_id(13));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(13, 1));
+    static_cast<void>(requests.write_fd(pipe_result->read.fd()));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.write_u32(128));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    for (const object_id id : {6U, 8U, 9U, 10U, 11U, 12U, 13U}) {
+        if (server.objects().find(id) == nullptr) {
+            return false;
+        }
+    }
+    const auto surface_description = display.color_surface_description(5);
+    if (!surface_description || surface_description->first != 7 ||
+        surface_description->second != 2) {
+        return false;
+    }
+    if (display.color_description_ready(9) != true || display.color_description_ready(12) != true) {
+        return false;
+    }
+    if (display.color_icc_size(13) != 128) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 manager_supported = 0;
+    pwm::u32 manager_done = 0;
+    pwm::u32 ready_count = 0;
+    pwm::u32 info_primaries = 0;
+    pwm::u32 info_tf = 0;
+    pwm::u32 info_luminances = 0;
+    pwm::u32 info_done = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 4 && header->opcode <= 3) {
+            ++manager_supported;
+        } else if (header->object == 4 && header->opcode == 4) {
+            ++manager_done;
+        } else if ((header->object == 9 || header->object == 12) && header->opcode == 2) {
+            ++ready_count;
+        } else if (header->object == 10 && header->opcode == 3) {
+            ++info_primaries;
+        } else if (header->object == 10 && header->opcode == 5) {
+            ++info_tf;
+        } else if (header->object == 10 && header->opcode == 6) {
+            ++info_luminances;
+        } else if (header->object == 10 && header->opcode == 0) {
+            ++info_done;
+        }
+        offset += header->size;
+    }
+    return manager_supported == 4 && manager_done == 1 && ready_count == 2 && info_primaries == 1 &&
+           info_tf == 1 && info_luminances == 1 && info_done == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -5074,6 +5228,10 @@ int main() {
     }
     if (!test_capture_and_explicit_sync()) {
         std::println(stderr, "capture and explicit sync test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_color_management()) {
+        std::println(stderr, "color management test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

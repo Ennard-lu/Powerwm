@@ -143,6 +143,7 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("ext_foreign_toplevel_image_capture_source_manager_v1", 1);
     add_global("ext_image_copy_capture_manager_v1", 1);
     add_global("zwp_linux_explicit_synchronization_v1", 1);
+    add_global("wp_color_manager_v1", 3);
     add_global("xdg_wm_base", 1);
 }
 
@@ -776,6 +777,19 @@ auto display_service::syncobj_release(object_id surface) const
 
 auto display_service::capture_source(object_id source) const -> std::optional<object_id> {
     return core_.capture_source(source);
+}
+
+auto display_service::color_surface_description(object_id surface) const
+    -> std::optional<std::pair<object_id, u32>> {
+    return core_.color_surface_description(surface);
+}
+
+auto display_service::color_description_ready(object_id description) const -> std::optional<bool> {
+    return core_.color_description_ready(description);
+}
+
+auto display_service::color_icc_size(object_id creator) const -> std::optional<u32> {
+    return core_.color_icc_size(creator);
 }
 
 auto display_service::explicit_acquire_fence(object_id surface) const -> std::optional<bool> {
