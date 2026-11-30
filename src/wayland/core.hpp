@@ -487,6 +487,16 @@ struct input_method_context_object {
     [[nodiscard]] auto request_delete_surrounding_text(i32 before, u32 after) -> result<void>;
 };
 
+struct input_panel_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    object_id output = 0;
+
+    [[nodiscard]] auto request_set_toplevel(object_id output, u32 position) -> result<void>;
+    [[nodiscard]] auto request_set_overlay_panel() -> result<void>;
+};
+
 struct input_panel_manager_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1814,6 +1824,8 @@ class core_protocol {
 
     [[nodiscard]] auto first_tablet_tool() const noexcept -> object_id;
 
+    [[nodiscard]] auto input_method_grab_active() const noexcept -> bool;
+
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
@@ -1971,6 +1983,7 @@ class core_protocol {
     friend struct input_method_object;
     friend struct input_method_context_object;
     friend struct input_panel_manager_object;
+    friend struct input_panel_surface_object;
 
     [[nodiscard]] auto send_foreign_handle(foreign_toplevel_list_object& list, object_id toplevel,
                                            object_id surface) -> result<void>;
@@ -2148,6 +2161,7 @@ class core_protocol {
     std::vector<std::unique_ptr<input_method_object>> input_methods_;
     std::vector<std::unique_ptr<input_method_context_object>> input_method_contexts_;
     std::vector<std::unique_ptr<input_panel_manager_object>> input_panel_managers_;
+    std::vector<std::unique_ptr<input_panel_surface_object>> input_panel_surfaces_;
     object_id text_input_focus_ = 0;
     std::vector<object_id> pointer_ids_;
     std::string keyboard_keymap_;
@@ -2176,6 +2190,7 @@ class core_protocol {
     void* pointer_warp_context_ = nullptr;
     bell_callback bell_callback_ = nullptr;
     void* bell_context_ = nullptr;
+    object_id input_panel_surface_ = 0;
     object_id next_server_id_ = 0xff000000;
     u32 next_color_identity_ = 1;
     bool defer_frame_callbacks_ = false;

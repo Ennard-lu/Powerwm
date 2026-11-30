@@ -437,7 +437,17 @@ auto input_method_context_object::request_commit_string(u32 serial, std::string_
 auto input_method_context_object::request_preedit_string(u32 serial, std::string_view text,
                                                          std::string_view commit) -> result<void> {
     static_cast<void>(serial);
-    static_cast<void>(commit);
+    if (!commit.empty()) {
+        if (core->input_method_commit_callback_ != nullptr) {
+            core->input_method_commit_callback_(core->input_method_text_context_, commit);
+        } else {
+            static_cast<void>(core->send_text_input_commit(commit));
+        }
+    }
+    if (core->input_method_preedit_callback_ != nullptr) {
+        core->input_method_preedit_callback_(core->input_method_text_context_, text);
+        return {};
+    }
     return core->send_text_input_preedit(text);
 }
 
@@ -476,10 +486,30 @@ auto input_method_context_object::request_keysym(u32 serial, u32 time, u32 sym, 
     return {};
 }
 
+auto send_ime_keyboard_enter(core_protocol& core, object_id keyboard, object_id surface)
+    -> result<void> {
+    generated::wl_keyboard::event_enter enter{};
+    std::get<0>(enter.arguments) = core.service().next_serial();
+    std::get<1>(enter.arguments) = surface;
+    std::get<2>(enter.arguments) = std::span<const std::byte>{};
+    protocol_writer writer;
+    if (auto encoded = generated::wl_keyboard::event_enter::encode(writer, keyboard, enter);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core.service().queue_event(writer);
+}
+
 auto input_method_context_object::request_grab_keyboard(object_id keyboard) -> result<void> {
     this->keyboard = keyboard;
     if (auto keymap = core->send_keyboard_keymap(keyboard); !keymap) {
         return keymap;
+    }
+    if (core->input_panel_surface_ != 0) {
+        if (auto entered = send_ime_keyboard_enter(*core, keyboard, core->input_panel_surface_);
+            !entered) {
+            return entered;
+        }
     }
     generated::wl_keyboard::event_modifiers modifiers{};
     std::get<0>(modifiers.arguments) = core->service().next_serial();
@@ -571,11 +601,33 @@ auto input_method_context_object::request_delete_surrounding_text(i32 before, u3
     return core->send_text_input_delete(before, after);
 }
 
+auto input_panel_surface_object::request_set_toplevel(object_id output, u32 position)
+    -> result<void> {
+    this->output = output;
+    static_cast<void>(position);
+    return {};
+}
+
+auto input_panel_surface_object::request_set_overlay_panel() -> result<void> {
+    return {};
+}
+
 auto input_panel_manager_object::request_get_input_panel_surface(object_id panel_surface,
                                                                  object_id surface)
     -> result<void> {
-    static_cast<void>(panel_surface);
-    static_cast<void>(surface);
+    core->input_panel_surface_ = surface;
+    for (const auto& context : core->input_method_contexts_) {
+        if (context->keyboard != 0) {
+            static_cast<void>(send_ime_keyboard_enter(*core, context->keyboard, surface));
+        }
+    }
+    auto* object = core->store(core->input_panel_surfaces_,
+                               input_panel_surface_object{core, panel_surface, surface});
+    if (auto added = add_object<input_panel_surface_object, generated::zwp_input_panel_surface_v1>(
+            core->service().connection_ref().objects(), panel_surface, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
     return {};
 }
 
@@ -4655,6 +4707,7 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(input_methods_, id));
     static_cast<void>(discard_entry(input_method_contexts_, id));
     static_cast<void>(discard_entry(input_panel_managers_, id));
+    static_cast<void>(discard_entry(input_panel_surfaces_, id));
 }
 
 auto core_protocol::set_defer_frame_callbacks(bool value) noexcept -> void {
@@ -5257,6 +5310,15 @@ auto core_protocol::send_gesture_end(gesture_kind kind, u32 serial, u32 time, bo
         }
     }
     return {};
+}
+
+auto core_protocol::input_method_grab_active() const noexcept -> bool {
+    for (const auto& context : input_method_contexts_) {
+        if (context->keyboard != 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto core_protocol::first_tablet_tool() const noexcept -> object_id {

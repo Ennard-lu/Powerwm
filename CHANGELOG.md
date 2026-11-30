@@ -165,6 +165,10 @@ pre-1.0 `0.x.y` convention.
 - Fixed shm buffer lifetime: buffers keep their pool mapping alive after
   `wl_shm_pool.destroy`, matching protocol semantics and unblocking real clients such
   as Alacritty and GTK4.
+- Validated end-to-end IME composition with fcitx5: after `zwp_input_panel_surface_v1`
+  support (including `set_overlay_panel`) and a keyboard enter using the IME's own panel
+  surface, Ctrl+Space activates pinyin and `preedit_string`/`commit_string` reach the
+  text-input client.
 - Validated `zwp_input_method_v1`/`zwp_input_panel_v1` with a real fcitx5 client: the
   IME binds both globals, receives `activate`, grabs a keyboard, and its forwarded keys
   reach the focused client. Cross-client text-input activation, commit/preedit/delete

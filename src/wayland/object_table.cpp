@@ -3,6 +3,8 @@
 #include <wayland/object_table.hpp>
 
 #include <algorithm>
+#include <cstdlib>
+#include <print>
 
 namespace pwm::wayland {
 
@@ -56,6 +58,9 @@ auto object_table::dispatch(object_id id, u16 opcode, protocol_reader& reader) n
     -> result<void> {
     object_entry* entry = find(id);
     if (entry == nullptr) {
+        if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
+            std::println(stderr, "unknown object id={} opcode={}", id, opcode);
+        }
         return std::unexpected(
             make_error(error_code::protocol, "request targets an unknown object"));
     }

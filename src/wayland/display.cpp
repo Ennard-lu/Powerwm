@@ -922,6 +922,10 @@ auto display_service::first_tablet_tool() const noexcept -> object_id {
     return core_.first_tablet_tool();
 }
 
+auto display_service::input_method_grab_active() const noexcept -> bool {
+    return core_.input_method_grab_active();
+}
+
 auto display_service::explicit_acquire_fence(object_id surface) const -> std::optional<bool> {
     return core_.explicit_acquire_fence(surface);
 }

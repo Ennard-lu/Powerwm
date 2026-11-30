@@ -5461,6 +5461,53 @@ auto test_image_capture_pixels() -> bool {
     return true;
 }
 
+auto test_input_panel_surface() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-panel.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 panel_global = display.add_global("zwp_input_panel_v1", 1);
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(2, 0));
+    static_cast<void>(requests.write_u32(panel_global));
+    static_cast<void>(requests.write_string("zwp_input_panel_v1"));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_new_id(3));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(4));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.end_message());
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    return server.objects().find(3) != nullptr && server.objects().find(4) != nullptr;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -5703,6 +5750,10 @@ int main() {
     }
     if (!test_image_capture_pixels()) {
         std::println(stderr, "image capture pixel test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_input_panel_surface()) {
+        std::println(stderr, "input panel surface test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

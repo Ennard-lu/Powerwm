@@ -156,11 +156,18 @@ auto on_ime_commit(void* context, std::string_view text) -> void {
 
 auto on_ime_preedit(void* context, std::string_view text) -> void {
     auto& session = *static_cast<client_session*>(context);
+    if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
+        std::println(stderr, "ime preedit text={}", text);
+    }
     for (const auto& other : session.server->clients) {
         if (other.get() == &session || other->closed) {
             continue;
         }
-        static_cast<void>(other->display.send_text_input_preedit(text));
+        auto sent = other->display.send_text_input_preedit(text);
+        if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
+            std::println(stderr, "ime preedit client={} ok={}", other->index,
+                         static_cast<bool>(sent));
+        }
     }
 }
 
@@ -248,23 +255,24 @@ auto on_timer(void* context, event::poll_event) -> void {
     if (const char* key_value = std::getenv("POWERWM_IME_TEST_KEY"); key_value != nullptr) {
         const u32 key = static_cast<u32>(std::strtoul(key_value, nullptr, 10));
         server.key_pressed = !server.key_pressed;
-        const bool switch_ime = std::getenv("POWERWM_IME_TEST_IME") != nullptr &&
-                                !server.ime_switched && server.elapsed_seconds >= 4;
+        bool toggled = false;
         for (const auto& session : server.clients) {
             if (session->closed) {
                 continue;
             }
-            if (switch_ime) {
+            if (std::getenv("POWERWM_IME_TEST_IME") != nullptr && !server.ime_switched &&
+                session->display.input_method_grab_active()) {
                 static_cast<void>(session->display.send_ime_modifiers(4, 0, 0, 0));
                 static_cast<void>(session->display.send_ime_key(0, 29, true));
                 static_cast<void>(session->display.send_ime_key(0, 57, true));
                 static_cast<void>(session->display.send_ime_key(0, 57, false));
                 static_cast<void>(session->display.send_ime_key(0, 29, false));
                 static_cast<void>(session->display.send_ime_modifiers(0, 0, 0, 0));
+                toggled = true;
             }
             static_cast<void>(session->display.send_ime_key(0, key, server.key_pressed));
         }
-        server.ime_switched = server.ime_switched || switch_ime;
+        server.ime_switched = server.ime_switched || toggled;
         flush_clients(server);
     }
     if (server.elapsed_seconds >= server.duration_seconds) {
