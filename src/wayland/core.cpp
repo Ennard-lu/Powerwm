@@ -4851,8 +4851,8 @@ auto core_protocol::update_idle(u64 idle_ms) -> result<void> {
         result<void> encoded = std::unexpected(make_error(error_code::protocol, "idle encode"));
         if (should_idle) {
             generated::ext_idle_notification_v1::event_idled event{};
-            encoded = generated::ext_idle_notification_v1::event_idled::encode(writer, entry->id,
-                                                                                event);
+            encoded =
+                generated::ext_idle_notification_v1::event_idled::encode(writer, entry->id, event);
         } else {
             generated::ext_idle_notification_v1::event_resumed event{};
             encoded = generated::ext_idle_notification_v1::event_resumed::encode(writer, entry->id,
