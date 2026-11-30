@@ -2383,7 +2383,7 @@ auto tablet_manager_object::request_get_tablet_seat(object_id tablet_seat, objec
     }
 
     const object_id tool = core->next_server_id_++;
-    auto* tool_object = core->store(core->tablet_tools_, tablet_tool_object{core, tool});
+    auto* tool_object = core->store(core->tablet_tools_, tablet_tool_object{core, tool, tablet});
     if (auto added = add_object<tablet_tool_object, generated::zwp_tablet_tool_v2>(
             core->service().connection_ref().objects(), tool, *tool_object, true);
         !added) {
@@ -5153,6 +5153,13 @@ auto core_protocol::send_gesture_end(gesture_kind kind, u32 serial, u32 time, bo
     return {};
 }
 
+auto core_protocol::first_tablet_tool() const noexcept -> object_id {
+    if (tablet_tools_.empty()) {
+        return 0;
+    }
+    return tablet_tools_.front()->id;
+}
+
 auto core_protocol::send_tablet_proximity_in(object_id tool, u32 serial, object_id tablet,
                                              object_id surface) -> result<void> {
     for (const auto& entry : tablet_tools_) {
@@ -5161,7 +5168,7 @@ auto core_protocol::send_tablet_proximity_in(object_id tool, u32 serial, object_
         }
         generated::zwp_tablet_tool_v2::event_proximity_in event{};
         std::get<0>(event.arguments) = serial;
-        std::get<1>(event.arguments) = tablet;
+        std::get<1>(event.arguments) = tablet != 0 ? tablet : entry->tablet;
         std::get<2>(event.arguments) = surface;
         protocol_writer writer;
         if (auto encoded =

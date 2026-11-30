@@ -208,6 +208,8 @@ struct compositor_state {
     pwm::f64 cursor_y = 0.0;
     pwm::u64 pointer_focus = 0;
     pwm::u32 gesture_serial = 1;
+    pwm::u64 tablet_focus = 0;
+    pwm::u32 tablet_serial = 1;
     std::array<pwm::u64, 32> touch_focus{};
     pwm::u32 frame = 0;
     pwm::u32 frame_count = 180;
@@ -997,6 +999,20 @@ auto launch_terminal(const compositor_state& state) -> void {
     std::println("launched terminal {} pid={}", terminal, pid);
 }
 
+auto is_tablet_event(input::input_event_type type) -> bool {
+    using input::input_event_type;
+    switch (type) {
+    case input_event_type::tablet_proximity_in:
+    case input_event_type::tablet_proximity_out:
+    case input_event_type::tablet_axis:
+    case input_event_type::tablet_tip:
+    case input_event_type::tablet_button:
+        return true;
+    default:
+        return false;
+    }
+}
+
 auto is_gesture_event(input::input_event_type type) -> bool {
     using input::input_event_type;
     switch (type) {
@@ -1300,6 +1316,60 @@ auto on_input_event(void* context, event::poll_event) -> void {
                         input_event->time_ms, static_cast<pwm::i32>(input_event->touch_slot),
                         input_event->x - bounds->x, input_event->y - bounds->y));
                     static_cast<void>(client->display.send_touch_frame());
+                    static_cast<void>(client->connection.flush());
+                }
+            }
+        } else if (is_tablet_event(input_event->type)) {
+            using input::input_event_type;
+            if (input_event->type == input_event_type::tablet_proximity_in) {
+                state.tablet_focus = state.pointer_focus;
+            }
+            if (state.tablet_focus != 0) {
+                auto* client = find_client(state, static_cast<pwm::u32>(state.tablet_focus >> 32U));
+                const auto surface =
+                    static_cast<wayland::object_id>(state.tablet_focus & 0xffffffffULL);
+                const auto tool = client != nullptr ? client->display.first_tablet_tool() : 0;
+                if (client != nullptr && !client->closed && tool != 0) {
+                    switch (input_event->type) {
+                    case input_event_type::tablet_proximity_in:
+                        static_cast<void>(client->display.send_tablet_proximity_in(
+                            tool, state.tablet_serial++, 0, surface));
+                        break;
+                    case input_event_type::tablet_proximity_out:
+                        static_cast<void>(client->display.send_tablet_proximity_out(tool));
+                        state.tablet_focus = 0;
+                        break;
+                    case input_event_type::tablet_axis: {
+                        pwm::f64 x = input_event->x;
+                        pwm::f64 y = input_event->y;
+                        if (const auto bounds = state.scene->surface_bounds(state.tablet_focus);
+                            bounds) {
+                            x -= static_cast<pwm::f64>(bounds->x);
+                            y -= static_cast<pwm::f64>(bounds->y);
+                        }
+                        static_cast<void>(client->display.send_tablet_motion(tool, x, y));
+                        if (input_event->pressure != 0) {
+                            static_cast<void>(
+                                client->display.send_tablet_pressure(tool, input_event->pressure));
+                        }
+                        break;
+                    }
+                    case input_event_type::tablet_tip:
+                        if (input_event->pressed) {
+                            static_cast<void>(
+                                client->display.send_tablet_down(tool, state.tablet_serial++));
+                        } else {
+                            static_cast<void>(client->display.send_tablet_up(tool));
+                        }
+                        break;
+                    default:
+                        static_cast<void>(client->display.send_tablet_button(
+                            tool, state.tablet_serial++, input_event->button,
+                            input_event->pressed));
+                        break;
+                    }
+                    static_cast<void>(
+                        client->display.send_tablet_frame(tool, input_event->time_ms));
                     static_cast<void>(client->connection.flush());
                 }
             }

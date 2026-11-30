@@ -1343,6 +1343,7 @@ struct tablet_object {
 struct tablet_tool_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    object_id tablet = 0;
 
     [[nodiscard]] auto request_set_cursor(u32 serial, object_id surface, i32 hotspot_x,
                                           i32 hotspot_y) -> result<void>;
@@ -1795,6 +1796,8 @@ class core_protocol {
         -> result<void>;
 
     [[nodiscard]] auto send_tablet_frame(object_id tool, u32 time) -> result<void>;
+
+    [[nodiscard]] auto first_tablet_tool() const noexcept -> object_id;
 
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 

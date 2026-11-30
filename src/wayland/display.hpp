@@ -385,6 +385,8 @@ class display_service {
 
     [[nodiscard]] auto send_tablet_frame(object_id tool, u32 time) -> result<void>;
 
+    [[nodiscard]] auto first_tablet_tool() const noexcept -> object_id;
+
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)

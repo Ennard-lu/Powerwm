@@ -69,6 +69,14 @@ auto map_event_type(libinput_event_type type) -> pwm::platform::input::input_eve
         return input_event_type::gesture_hold_begin;
     case LIBINPUT_EVENT_GESTURE_HOLD_END:
         return input_event_type::gesture_hold_end;
+    case LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY:
+        return input_event_type::tablet_proximity_in;
+    case LIBINPUT_EVENT_TABLET_TOOL_AXIS:
+        return input_event_type::tablet_axis;
+    case LIBINPUT_EVENT_TABLET_TOOL_TIP:
+        return input_event_type::tablet_tip;
+    case LIBINPUT_EVENT_TABLET_TOOL_BUTTON:
+        return input_event_type::tablet_button;
     default:
         return input_event_type::other;
     }
@@ -131,6 +139,48 @@ auto read_gesture_event(libinput_event* event, pwm::platform::input::input_event
     static_cast<void>(result);
 }
 
+auto read_tablet_event(libinput_event* event, pwm::platform::input::input_event& result) -> void {
+    using pwm::platform::input::input_event_type;
+    auto* tablet = libinput_event_get_tablet_tool_event(event);
+    result.time_ms = libinput_event_tablet_tool_get_time(tablet);
+    result.tool_type = static_cast<pwm::u32>(
+        libinput_tablet_tool_get_type(libinput_event_tablet_tool_get_tool(tablet)));
+    const auto type = libinput_event_get_type(event);
+    if (type == LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY) {
+        result.type = libinput_event_tablet_tool_get_proximity_state(tablet) ==
+                              LIBINPUT_TABLET_TOOL_PROXIMITY_STATE_IN
+                          ? input_event_type::tablet_proximity_in
+                          : input_event_type::tablet_proximity_out;
+        return;
+    }
+    result.x = libinput_event_tablet_tool_get_x(tablet);
+    result.y = libinput_event_tablet_tool_get_y(tablet);
+    switch (type) {
+    case LIBINPUT_EVENT_TABLET_TOOL_AXIS:
+        result.pressure =
+            static_cast<pwm::u32>(libinput_event_tablet_tool_get_pressure(tablet) * 65535.0);
+        result.distance = static_cast<pwm::u32>(libinput_event_tablet_tool_get_distance(tablet));
+        result.tilt_x = libinput_event_tablet_tool_get_tilt_x(tablet);
+        result.tilt_y = libinput_event_tablet_tool_get_tilt_y(tablet);
+        result.rotation = libinput_event_tablet_tool_get_rotation(tablet);
+        result.slider =
+            static_cast<pwm::i32>(libinput_event_tablet_tool_get_slider_position(tablet));
+        result.wheel = libinput_event_tablet_tool_get_wheel_delta(tablet);
+        break;
+    case LIBINPUT_EVENT_TABLET_TOOL_TIP:
+        result.pressed =
+            libinput_event_tablet_tool_get_tip_state(tablet) == LIBINPUT_TABLET_TOOL_TIP_DOWN;
+        break;
+    case LIBINPUT_EVENT_TABLET_TOOL_BUTTON:
+        result.button = libinput_event_tablet_tool_get_button(tablet);
+        result.pressed =
+            libinput_event_tablet_tool_get_button_state(tablet) == LIBINPUT_BUTTON_STATE_PRESSED;
+        break;
+    default:
+        break;
+    }
+}
+
 auto read_event(libinput_event* event) -> pwm::platform::input::input_event {
     using pwm::platform::input::input_event;
     using pwm::platform::input::input_event_type;
@@ -161,6 +211,13 @@ auto read_event(libinput_event* event) -> pwm::platform::input::input_event {
     case input_event_type::gesture_hold_begin:
     case input_event_type::gesture_hold_end:
         read_gesture_event(event, result);
+        break;
+    case input_event_type::tablet_proximity_in:
+    case input_event_type::tablet_proximity_out:
+    case input_event_type::tablet_axis:
+    case input_event_type::tablet_tip:
+    case input_event_type::tablet_button:
+        read_tablet_event(event, result);
         break;
     default:
         break;

@@ -27,6 +27,11 @@ enum class input_event_type : u8 {
     gesture_pinch_end,
     gesture_hold_begin,
     gesture_hold_end,
+    tablet_proximity_in,
+    tablet_proximity_out,
+    tablet_axis,
+    tablet_tip,
+    tablet_button,
 };
 
 struct input_event {
@@ -46,6 +51,13 @@ struct input_event {
     bool cancelled = false;
     f64 scale = 1.0;
     f64 rotation = 0.0;
+    f64 tilt_x = 0.0;
+    f64 tilt_y = 0.0;
+    f64 wheel = 0.0;
+    pwm::i32 slider = 0;
+    pwm::u32 pressure = 0;
+    pwm::u32 distance = 0;
+    pwm::u32 tool_type = 0;
 };
 
 struct device_access {

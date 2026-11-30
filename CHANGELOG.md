@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- libinput tablet tool proximity, axis, tip, and button events now map into tablet tool
+  events with pressure, tilt, rotation, slider, wheel, and tool type; the compositor
+  forwards them to the focused surface with frame batching.
 - libinput swipe/pinch/hold events are translated into input events and forwarded to
   pointer-focused clients as `zwp_pointer_gesture_*` begin/update/end events.
 - Input-method contexts now receive `surrounding_text` and `content_type` when

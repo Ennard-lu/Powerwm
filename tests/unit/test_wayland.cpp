@@ -5142,7 +5142,7 @@ auto test_live_events() -> bool {
         }
         offset += header->size;
     }
-    if (tool == 0 || tablet == 0) {
+    if (tool == 0 || tablet == 0 || display.first_tablet_tool() != tool) {
         return false;
     }
 
