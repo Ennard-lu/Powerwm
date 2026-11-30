@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- `wl_subsurface.place_above`/`place_below` now reorder sibling scene nodes while keeping
+  the background below and the cursor above, and the compositor applies them through a
+  subsurface-order callback.
 - Placeholder handlers were audited: state is now kept for color mastering metadata,
   workspace output assignment, tablet tool cursors, pointer regions, activation focus,
   toplevel size limits, and positioner reactive/parent-configure. Remaining empty

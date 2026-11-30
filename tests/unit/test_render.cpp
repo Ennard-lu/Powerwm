@@ -412,6 +412,65 @@ auto run_surface_scene_test() -> int {
                       {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F}, "surface moved");
     ok &= check_pixel(context.target.value(), 35, 35, background, "surface old position");
 
+    std::vector<std::byte> red_pixels(surface_stride * surface_height);
+    std::vector<std::byte> green_pixels(surface_stride * surface_height);
+    for (pwm::usize index = 0; index < red_pixels.size(); index += 4) {
+        red_pixels[index] = std::byte{0x00};
+        red_pixels[index + 1] = std::byte{0x00};
+        red_pixels[index + 2] = std::byte{0xFF};
+        red_pixels[index + 3] = std::byte{0xFF};
+        green_pixels[index] = std::byte{0x00};
+        green_pixels[index + 1] = std::byte{0xFF};
+        green_pixels[index + 2] = std::byte{0x00};
+        green_pixels[index + 3] = std::byte{0xFF};
+    }
+    const wayland::surface_commit_event first{.surface = 1,
+                                              .buffer = 2,
+                                              .width = surface_width,
+                                              .height = surface_height,
+                                              .stride = surface_stride,
+                                              .format = 0,
+                                              .pixels = red_pixels};
+    const wayland::surface_commit_event second{.surface = 2,
+                                               .buffer = 3,
+                                               .width = surface_width,
+                                               .height = surface_height,
+                                               .stride = surface_stride,
+                                               .format = 0,
+                                               .pixels = green_pixels};
+    if (auto committed = surfaces.on_commit(first); !committed) {
+        return EXIT_FAILURE;
+    }
+    if (auto committed = surfaces.on_commit(second); !committed) {
+        return EXIT_FAILURE;
+    }
+    if (auto positioned = surfaces.set_surface_bounds(1, {0, 0, 16, 16}); !positioned) {
+        return EXIT_FAILURE;
+    }
+    if (auto positioned = surfaces.set_surface_bounds(2, {0, 0, 16, 16}); !positioned) {
+        return EXIT_FAILURE;
+    }
+    if (!draw()) {
+        return EXIT_FAILURE;
+    }
+    ok &= check_pixel(context.target.value(), 4, 4,
+                      {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F},
+                      "later surface on top");
+    surfaces.place_surface(2, 1, false);
+    if (!draw()) {
+        return EXIT_FAILURE;
+    }
+    ok &= check_pixel(context.target.value(), 4, 4,
+                      {.red = 1.0F, .green = 0.0F, .blue = 0.0F, .alpha = 1.0F},
+                      "surface placed below");
+    surfaces.place_surface(2, 1, true);
+    if (!draw()) {
+        return EXIT_FAILURE;
+    }
+    ok &= check_pixel(context.target.value(), 4, 4,
+                      {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F},
+                      "surface placed above");
+
     if (!ok) {
         return EXIT_FAILURE;
     }

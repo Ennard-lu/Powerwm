@@ -235,7 +235,8 @@ libwayland.
 - [x] `zwp_linux_dmabuf_feedback_v1` object events with linux-dmabuf v4 advertised;
   Alacritty dmabuf surfaces render;
 - [x] GTK4, Qt6, and Alacritty clients on dual outputs;
-- [x] subsurface placement relative to parents for client-side decorations;
+- [x] subsurface placement relative to parents for client-side decorations, including
+  `place_above`/`place_below` sibling ordering in the scene graph;
 - [x] `POWERWM_OUTPUT_CONNECTOR` external-only mode for testing without touching the
   internal panel.
 
@@ -243,7 +244,6 @@ Known semantic gaps (not required for the protocol conformance above):
 
 - layer-shell popups (`zwp_layer_surface_v1.get_popup`) are not materialized;
 - `wp_viewport.set_source` does not crop the texture;
-- `wl_subsurface.place_above`/`place_below` do not reorder sibling nodes;
 - input-method preedit styling/cursor metadata is not forwarded (only text and commit);
 - output capture needs a compositor callback; without one it falls back to a gradient.
 

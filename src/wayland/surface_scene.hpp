@@ -41,6 +41,8 @@ class surface_scene {
 
     auto show_surface(u64 surface_key) noexcept -> void;
 
+    auto place_surface(u64 surface_key, u64 sibling_key, bool above) noexcept -> void;
+
     [[nodiscard]] auto surface_keys() const -> std::vector<u64>;
 
     auto hide_cursor() noexcept -> void;

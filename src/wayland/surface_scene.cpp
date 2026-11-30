@@ -309,6 +309,43 @@ auto surface_scene::show_surface(u64 surface_key) noexcept -> void {
     graph_.add_damage(entry->node.bounds());
 }
 
+auto surface_scene::place_surface(u64 surface_key, u64 sibling_key, bool above) noexcept -> void {
+    surface_entry* moving = find_surface(surface_key);
+    surface_entry* reference = find_surface(sibling_key);
+    if (moving == nullptr || reference == nullptr || moving == reference) {
+        return;
+    }
+    std::vector<surface_entry*> order;
+    order.reserve(surfaces_.size());
+    for (scene::node* child : graph_.root().children()) {
+        for (const auto& entry : surfaces_) {
+            if (&entry->node == child) {
+                order.push_back(entry.get());
+                break;
+            }
+        }
+    }
+    std::erase(order, moving);
+    auto position = std::find(order.begin(), order.end(), reference);
+    if (position == order.end()) {
+        return;
+    }
+    if (above) {
+        ++position;
+    }
+    order.insert(position, moving);
+    for (const auto& entry : surfaces_) {
+        static_cast<void>(graph_.root().remove_child(entry->node));
+    }
+    for (surface_entry* entry : order) {
+        static_cast<void>(graph_.root().add_child(entry->node));
+    }
+    static_cast<void>(graph_.root().remove_child(cursor_node_));
+    static_cast<void>(graph_.root().add_child(cursor_node_));
+    graph_.add_damage(moving->bounds);
+    graph_.add_damage(reference->bounds);
+}
+
 auto surface_scene::surface_keys() const -> std::vector<u64> {
     std::vector<u64> keys;
     keys.reserve(surfaces_.size());

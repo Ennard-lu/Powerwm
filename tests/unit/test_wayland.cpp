@@ -2407,6 +2407,24 @@ auto probe_warp(void* context, const wayland::pointer_warp_event& event) -> void
     probe.serial = event.serial;
 }
 
+struct order_probe {
+    object_id parent = 0;
+    object_id surface = 0;
+    object_id sibling = 0;
+    bool above = false;
+    u32 calls = 0;
+};
+
+auto probe_order(void* context, object_id parent, object_id surface, object_id sibling, bool above)
+    -> void {
+    auto& probe = *static_cast<order_probe*>(context);
+    probe.parent = parent;
+    probe.surface = surface;
+    probe.sibling = sibling;
+    probe.above = above;
+    ++probe.calls;
+}
+
 struct activation_probe {
     object_id surface = 0;
     u32 calls = 0;
@@ -3307,6 +3325,9 @@ auto test_subsurface_state() -> bool {
     const u32 compositor_global = display.add_global("wl_compositor", 4);
     const u32 subcompositor_global = display.add_global("wl_subcompositor", 1);
 
+    order_probe order;
+    display.set_subsurface_order_callback(probe_order, &order);
+
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
     static_cast<void>(requests.write_new_id(2));
@@ -3337,6 +3358,12 @@ auto test_subsurface_state() -> bool {
     static_cast<void>(requests.write_i32(-4));
     static_cast<void>(requests.write_i32(-5));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 2));
+    static_cast<void>(requests.write_object(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 3));
+    static_cast<void>(requests.write_object(5));
+    static_cast<void>(requests.end_message());
     auto sent = client.send(requests.bytes(), requests.fds());
     if (!sent || !server.receive_available() || !server.dispatch_available()) {
         return false;
@@ -3344,7 +3371,9 @@ auto test_subsurface_state() -> bool {
     const auto all = display.all_subsurfaces();
     const auto children = display.subsurface_children(5);
     return all.size() == 1 && children.size() == 1 && all.front().surface == 6 &&
-           all.front().parent == 5 && all.front().x == -4 && all.front().y == -5;
+           all.front().parent == 5 && all.front().x == -4 && all.front().y == -5 &&
+           order.calls == 2 && order.parent == 5 && order.surface == 6 && order.sibling == 5 &&
+           !order.above;
 }
 
 auto test_desktop_protocols() -> bool {

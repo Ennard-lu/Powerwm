@@ -738,6 +738,11 @@ auto display_service::set_activation_callback(activation_callback callback, void
     core_.set_activation_callback(callback, context);
 }
 
+auto display_service::set_subsurface_order_callback(subsurface_order_callback callback,
+                                                    void* context) noexcept -> void {
+    core_.set_subsurface_order_callback(callback, context);
+}
+
 auto display_service::toplevel_size_limits(object_id toplevel) const
     -> std::optional<std::array<i32, 4>> {
     return xdg_.toplevel_size_limits(toplevel);

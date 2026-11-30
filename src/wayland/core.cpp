@@ -2725,6 +2725,12 @@ auto core_protocol::set_capture_pixels_callback(capture_pixels_callback callback
     capture_pixels_context_ = context;
 }
 
+auto core_protocol::set_subsurface_order_callback(subsurface_order_callback callback,
+                                                  void* context) noexcept -> void {
+    subsurface_order_callback_ = callback;
+    subsurface_order_context_ = context;
+}
+
 auto core_protocol::send_input_method_context_state(std::string_view text, i32 cursor, i32 anchor,
                                                     u32 hint, u32 purpose) -> result<void> {
     for (const auto& context : input_method_contexts_) {
@@ -3523,12 +3529,18 @@ auto subsurface_object::request_set_position(i32 new_x, i32 new_y) -> result<voi
 }
 
 auto subsurface_object::request_place_above(object_id sibling) -> result<void> {
-    static_cast<void>(sibling);
+    if (core->subsurface_order_callback_ != nullptr) {
+        core->subsurface_order_callback_(core->subsurface_order_context_, parent, surface, sibling,
+                                         true);
+    }
     return {};
 }
 
 auto subsurface_object::request_place_below(object_id sibling) -> result<void> {
-    static_cast<void>(sibling);
+    if (core->subsurface_order_callback_ != nullptr) {
+        core->subsurface_order_callback_(core->subsurface_order_context_, parent, surface, sibling,
+                                         false);
+    }
     return {};
 }
 
