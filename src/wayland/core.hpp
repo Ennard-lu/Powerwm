@@ -1530,6 +1530,7 @@ struct buffer_object {
     platform::wayland::file_descriptor dmabuf_fd;
     u64 modifier = 0;
     std::vector<std::byte> owned_pixels;
+    std::shared_ptr<platform::wayland::mapped_region> mapping;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
@@ -1539,7 +1540,7 @@ struct shm_pool_object {
     object_id id = 0;
     platform::wayland::file_descriptor fd;
     i32 size = 0;
-    platform::wayland::mapped_region mapping;
+    std::shared_ptr<platform::wayland::mapped_region> mapping;
 
     [[nodiscard]] auto request_create_buffer(object_id buffer, i32 offset, i32 width, i32 height,
                                              i32 stride, u32 format) -> result<void>;

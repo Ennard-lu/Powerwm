@@ -35,6 +35,7 @@ struct client_session {
     u32 index = 0;
     wayland::connection connection;
     wayland::display_service display;
+    pwm::wayland::object_id focused_surface = 0;
     bool closed = false;
 };
 
@@ -54,6 +55,12 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
     std::println("client {} surface {} buffer {} {}x{} stride {} format {}", session.index,
                  commit.surface, commit.buffer, commit.width, commit.height, commit.stride,
                  commit.format);
+    if (session.focused_surface != commit.surface) {
+        session.focused_surface = commit.surface;
+        if (auto entered = session.display.send_keyboard_enter(commit.surface); !entered) {
+            std::println(stderr, "keyboard enter failed: {}", entered.error().message);
+        }
+    }
 }
 
 client_session::client_session(server_state& server, u32 index, transport::stream stream) noexcept

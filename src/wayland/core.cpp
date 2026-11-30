@@ -3422,7 +3422,7 @@ auto shm_pool_object::request_resize(i32 size) -> result<void> {
     if (!resized) {
         return std::unexpected(resized.error());
     }
-    mapping = std::move(*resized);
+    mapping = std::make_shared<platform::wayland::mapped_region>(std::move(*resized));
     this->size = size;
     return {};
 }
@@ -4226,8 +4226,9 @@ auto core_protocol::create_pool(object_id id, handle_t fd, i32 size) -> result<v
     if (!mapping) {
         return std::unexpected(mapping.error());
     }
-    auto* object =
-        store(pools_, shm_pool_object{this, id, std::move(owned), size, std::move(*mapping)});
+    auto* object = store(pools_, shm_pool_object{this, id, std::move(owned), size,
+                                                 std::make_shared<platform::wayland::mapped_region>(
+                                                     std::move(*mapping))});
     return add_object<shm_pool_object, generated::wl_shm_pool>(service_->connection_ref().objects(),
                                                                id, *object);
 }
@@ -5575,6 +5576,12 @@ auto core_protocol::create_buffer(object_id id, object_id pool, i32 offset, i32 
                                   i32 stride, u32 format) -> result<void> {
     auto* object =
         store(buffers_, buffer_object{this, id, pool, offset, width, height, stride, format});
+    for (const auto& candidate : pools_) {
+        if (candidate->id == pool) {
+            object->mapping = candidate->mapping;
+            break;
+        }
+    }
     return add_object<buffer_object, generated::wl_buffer>(service_->connection_ref().objects(), id,
                                                            *object);
 }
@@ -5601,16 +5608,12 @@ auto core_protocol::buffer_pixels(object_id id) noexcept -> result<std::span<con
     if (!target->owned_pixels.empty()) {
         return std::span<const std::byte>{target->owned_pixels};
     }
-    const auto pool =
-        std::ranges::find_if(pools_, [target](const std::unique_ptr<shm_pool_object>& object) {
-            return object->id == target->pool;
-        });
-    if (pool == pools_.end()) {
+    if (target->mapping == nullptr) {
         return std::unexpected(make_error(error_code::protocol, "buffer pool is unknown"));
     }
     const usize start = static_cast<usize>(target->offset);
     const usize length = static_cast<usize>(target->stride) * static_cast<usize>(target->height);
-    const auto data = (*pool)->mapping.data();
+    const auto data = target->mapping->data();
     if (start > data.size() || length > data.size() - start) {
         return std::unexpected(make_error(error_code::protocol, "buffer is outside its pool"));
     }

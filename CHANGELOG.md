@@ -146,6 +146,11 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Fixed shm buffer lifetime: buffers keep their pool mapping alive after
+  `wl_shm_pool.destroy`, matching protocol semantics and unblocking real clients such
+  as Alacritty and GTK4.
+- Validated `zwp_input_method_v1`/`zwp_input_panel_v1` with a real fcitx5 client, which
+  binds both globals and selects the native Wayland input-method protocol.
 - Live tablet tool events (proximity, down/up, motion, pressure, button, frame) and
   swipe/pinch/hold gesture event delivery, plus idle-notify timing driven by compositor
   input activity.
