@@ -55,6 +55,8 @@ using capture_pixels_callback = auto (*)(void* context, object_id buffer, u32 wi
 using activation_callback = auto (*)(void* context, object_id surface) -> void;
 using subsurface_order_callback = auto (*)(void* context, object_id parent, object_id surface,
                                            object_id sibling, bool above) -> void;
+using viewport_source_callback = auto (*)(void* context, object_id surface, f64 x, f64 y, f64 width,
+                                          f64 height) -> void;
 
 using text_input_activation_callback = auto (*)(void* context, object_id surface) -> void;
 using text_input_state_callback = auto (*)(void* context, std::string_view text, i32 cursor,
@@ -118,6 +120,11 @@ struct viewport_object {
     object_id surface = 0;
     i32 destination_width = 0;
     i32 destination_height = 0;
+    f64 source_x = 0.0;
+    f64 source_y = 0.0;
+    f64 source_width = 0.0;
+    f64 source_height = 0.0;
+    bool has_source = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_source(f64 x, f64 y, f64 width, f64 height) -> result<void>;
@@ -1808,6 +1815,9 @@ class core_protocol {
     auto set_subsurface_order_callback(subsurface_order_callback callback, void* context) noexcept
         -> void;
 
+    auto set_viewport_source_callback(viewport_source_callback callback, void* context) noexcept
+        -> void;
+
     [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,
                                                        i32 anchor, u32 hint, u32 purpose)
         -> result<void>;
@@ -1962,6 +1972,7 @@ class core_protocol {
     friend struct toplevel_capture_source_manager_object;
     friend struct capture_manager_object;
     friend struct subsurface_object;
+    friend struct viewport_object;
     friend struct color_manager_object;
     friend struct color_description_object;
     friend struct color_output_object;
@@ -2212,6 +2223,8 @@ class core_protocol {
     void* activation_context_ = nullptr;
     subsurface_order_callback subsurface_order_callback_ = nullptr;
     void* subsurface_order_context_ = nullptr;
+    viewport_source_callback viewport_source_callback_ = nullptr;
+    void* viewport_source_context_ = nullptr;
     void* text_input_state_context_ = nullptr;
     void* text_input_activation_context_ = nullptr;
     input_method_text_callback input_method_commit_callback_ = nullptr;

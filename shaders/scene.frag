@@ -11,6 +11,7 @@ layout(push_constant) uniform draw_constants {
     vec2 viewport;
     vec4 rect;
     vec4 color;
+    vec4 uv_rect;
     float rotation;
     float scale;
     float corner_radius;

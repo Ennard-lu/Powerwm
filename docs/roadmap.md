@@ -243,7 +243,6 @@ libwayland.
 Known semantic gaps (not required for the protocol conformance above):
 
 - layer-shell popups (`zwp_layer_surface_v1.get_popup`) are not materialized;
-- `wp_viewport.set_source` does not crop the texture;
 - input-method preedit styling/cursor metadata is not forwarded (only text and commit);
 - output capture needs a compositor callback; without one it falls back to a gradient.
 

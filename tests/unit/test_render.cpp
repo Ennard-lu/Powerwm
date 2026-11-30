@@ -412,6 +412,54 @@ auto run_surface_scene_test() -> int {
                       {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F}, "surface moved");
     ok &= check_pixel(context.target.value(), 35, 35, background, "surface old position");
 
+    std::vector<std::byte> split_pixels(surface_stride * surface_height);
+    for (pwm::u32 y = 0; y < surface_height; ++y) {
+        for (pwm::u32 x = 0; x < surface_width; ++x) {
+            const pwm::usize index =
+                static_cast<pwm::usize>(y) * surface_stride + static_cast<pwm::usize>(x) * 4;
+            const bool right = x >= surface_width / 2;
+            split_pixels[index] = std::byte{0x00};
+            split_pixels[index + 1] = right ? std::byte{0xFF} : std::byte{0x00};
+            split_pixels[index + 2] = right ? std::byte{0x00} : std::byte{0xFF};
+            split_pixels[index + 3] = std::byte{0xFF};
+        }
+    }
+    const wayland::surface_commit_event split{.surface = 3,
+                                              .buffer = 4,
+                                              .width = surface_width,
+                                              .height = surface_height,
+                                              .stride = surface_stride,
+                                              .format = 0,
+                                              .pixels = split_pixels};
+    if (auto committed = surfaces.on_commit(split); !committed) {
+        return EXIT_FAILURE;
+    }
+    if (auto positioned = surfaces.set_surface_bounds(3, {0, 0, 16, 16}); !positioned) {
+        return EXIT_FAILURE;
+    }
+    if (!draw()) {
+        return EXIT_FAILURE;
+    }
+    ok &=
+        check_pixel(context.target.value(), 3, 8,
+                    {.red = 1.0F, .green = 0.0F, .blue = 0.0F, .alpha = 1.0F}, "source left half");
+    ok &=
+        check_pixel(context.target.value(), 12, 8,
+                    {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F}, "source right half");
+    surfaces.set_source_rect(3, 8.0, 0.0, 8.0, 16.0);
+    if (!draw()) {
+        return EXIT_FAILURE;
+    }
+    ok &= check_pixel(context.target.value(), 3, 8,
+                      {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F},
+                      "source cropped left");
+    ok &= check_pixel(context.target.value(), 12, 8,
+                      {.red = 0.0F, .green = 1.0F, .blue = 0.0F, .alpha = 1.0F},
+                      "source cropped right");
+    if (auto positioned = surfaces.set_surface_bounds(3, {200, 200, 16, 16}); !positioned) {
+        return EXIT_FAILURE;
+    }
+
     std::vector<std::byte> red_pixels(surface_stride * surface_height);
     std::vector<std::byte> green_pixels(surface_stride * surface_height);
     for (pwm::usize index = 0; index < red_pixels.size(); index += 4) {

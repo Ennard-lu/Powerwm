@@ -7,6 +7,7 @@ layout(push_constant) uniform draw_constants {
     vec2 viewport;
     vec4 rect;
     vec4 color;
+    vec4 uv_rect;
     float rotation;
     float scale;
     float corner_radius;
@@ -32,6 +33,6 @@ void main() {
 
     gl_Position = vec4(pixel.x / draw.viewport.x * 2.0 - 1.0,
                        pixel.y / draw.viewport.y * 2.0 - 1.0, 0.0, 1.0);
-    fragment_uv = uv;
+    fragment_uv = mix(draw.uv_rect.xy, draw.uv_rect.zw, uv);
     fragment_local = local;
 }

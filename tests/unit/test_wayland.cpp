@@ -79,6 +79,26 @@ using wayland::object_id;
 auto drain_client(transport::stream& client, std::vector<std::byte>& input,
                   std::vector<pwm::handle_t>& fds) -> bool;
 
+struct viewport_probe {
+    object_id surface = 0;
+    pwm::f64 x = 0.0;
+    pwm::f64 y = 0.0;
+    pwm::f64 width = 0.0;
+    pwm::f64 height = 0.0;
+    u32 calls = 0;
+};
+
+auto probe_viewport(void* context, object_id surface, pwm::f64 x, pwm::f64 y, pwm::f64 width,
+                    pwm::f64 height) -> void {
+    auto& probe = *static_cast<viewport_probe*>(context);
+    probe.surface = surface;
+    probe.x = x;
+    probe.y = y;
+    probe.width = width;
+    probe.height = height;
+    ++probe.calls;
+}
+
 struct display_implementation {
     u32 sync_callback = 0;
     u32 registry_id = 0;
@@ -1397,6 +1417,8 @@ auto test_viewport_fractional_decoration() -> bool {
     const u32 fractional_global = display.add_global("wp_fractional_scale_manager_v1", 1);
     const u32 decoration_global = display.add_global("zxdg_decoration_manager_v1", 1);
 
+    viewport_probe viewport;
+    display.set_viewport_source_callback(probe_viewport, &viewport);
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
     static_cast<void>(requests.write_new_id(2));
@@ -1424,6 +1446,12 @@ auto test_viewport_fractional_decoration() -> bool {
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.write_object(100));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_fixed(4.0));
+    static_cast<void>(requests.write_fixed(6.0));
+    static_cast<void>(requests.write_fixed(8.0));
+    static_cast<void>(requests.write_fixed(10.0));
+    static_cast<void>(requests.end_message());
 
     auto sent = client.send(requests.bytes(), {});
     if (!sent || sent->bytes != requests.bytes().size()) {
@@ -1433,7 +1461,11 @@ auto test_viewport_fractional_decoration() -> bool {
         return false;
     }
     auto dispatched = server.dispatch_available();
-    if (!dispatched || *dispatched != 7 || !server.flush()) {
+    if (!dispatched || *dispatched != 8 || !server.flush()) {
+        return false;
+    }
+    if (viewport.calls != 1 || viewport.surface != 100 || viewport.x != 4.0 || viewport.y != 6.0 ||
+        viewport.width != 8.0 || viewport.height != 10.0) {
         return false;
     }
 

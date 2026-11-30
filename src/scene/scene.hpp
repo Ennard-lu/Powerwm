@@ -5,6 +5,7 @@
 #include <base/geometry.hpp>
 #include <base/types.hpp>
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -24,6 +25,7 @@ struct node_style {
     color fill{};
     color shadow{.red = 0.0F, .green = 0.0F, .blue = 0.0F, .alpha = 0.45F};
     texture_id texture = 0;
+    std::array<f32, 4> texture_uv{0.0F, 0.0F, 1.0F, 1.0F};
     f32 corner_radius = 0.0F;
     f32 shadow_radius = 0.0F;
     f32 shadow_offset_y = 0.0F;

@@ -10,6 +10,7 @@
 #include <scene/scene.hpp>
 #include <wayland/core.hpp>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <span>
@@ -43,6 +44,8 @@ class surface_scene {
 
     auto place_surface(u64 surface_key, u64 sibling_key, bool above) noexcept -> void;
 
+    auto set_source_rect(u64 surface_key, f64 x, f64 y, f64 width, f64 height) noexcept -> void;
+
     [[nodiscard]] auto surface_keys() const -> std::vector<u64>;
 
     auto hide_cursor() noexcept -> void;
@@ -59,7 +62,11 @@ class surface_scene {
         scene::texture_id texture_id = 0;
         object_id buffer = 0;
         base::recti bounds{};
+        std::array<f64, 4> source{};
+        bool has_source = false;
     };
+
+    auto apply_source(surface_entry& entry) noexcept -> void;
 
     auto find_surface(u64 surface) noexcept -> surface_entry*;
     auto ensure_surface(u64 surface) -> surface_entry&;

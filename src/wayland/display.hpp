@@ -297,6 +297,9 @@ class display_service {
     auto set_subsurface_order_callback(subsurface_order_callback callback, void* context) noexcept
         -> void;
 
+    auto set_viewport_source_callback(viewport_source_callback callback, void* context) noexcept
+        -> void;
+
     [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
         -> std::optional<std::array<i32, 4>>;
 

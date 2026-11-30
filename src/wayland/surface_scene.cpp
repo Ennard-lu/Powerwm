@@ -133,6 +133,7 @@ auto surface_scene::on_commit(u64 surface_key, const surface_commit_event& event
         graph_.add_damage(transaction.commit());
         graph_.add_damage(old_bounds);
         rebuild_bindings();
+        apply_source(entry);
         return {};
     }
     if (event.format != shm_argb8888 && event.format != shm_xrgb8888) {
@@ -183,7 +184,36 @@ auto surface_scene::on_commit(u64 surface_key, const surface_commit_event& event
     graph_.add_damage(transaction.commit());
     graph_.add_damage(old_bounds);
     rebuild_bindings();
+    apply_source(entry);
     return {};
+}
+
+auto surface_scene::apply_source(surface_entry& entry) noexcept -> void {
+    if (!entry.has_source || entry.texture == nullptr) {
+        return;
+    }
+    const f64 texture_width = static_cast<f64>(entry.texture->width_px());
+    const f64 texture_height = static_cast<f64>(entry.texture->height_px());
+    if (texture_width <= 0.0 || texture_height <= 0.0) {
+        return;
+    }
+    auto style = entry.node.style();
+    style.texture_uv = {static_cast<f32>(entry.source[0] / texture_width),
+                        static_cast<f32>(entry.source[1] / texture_height),
+                        static_cast<f32>((entry.source[0] + entry.source[2]) / texture_width),
+                        static_cast<f32>((entry.source[1] + entry.source[3]) / texture_height)};
+    entry.node.set_style(style);
+}
+
+auto surface_scene::set_source_rect(u64 surface_key, f64 x, f64 y, f64 width, f64 height) noexcept
+    -> void {
+    surface_entry* entry = find_surface(surface_key);
+    if (entry == nullptr || width <= 0.0 || height <= 0.0) {
+        return;
+    }
+    entry->source = {x, y, width, height};
+    entry->has_source = true;
+    apply_source(*entry);
 }
 
 auto surface_scene::set_surface_bounds(u64 surface_key, base::recti bounds) -> result<void> {

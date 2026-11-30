@@ -19,6 +19,7 @@ struct draw_constants {
     f32 padding[2]{};
     f32 rect[4]{};
     f32 color[4]{};
+    f32 uv_rect[4]{0.0F, 0.0F, 1.0F, 1.0F};
     f32 rotation = 0.0F;
     f32 scale = 1.0F;
     f32 corner_radius = 0.0F;
@@ -29,7 +30,7 @@ struct draw_constants {
     i32 is_shadow = 0;
 };
 
-static_assert(sizeof(draw_constants) == 80);
+static_assert(sizeof(draw_constants) == 96);
 
 auto to_vk_format(target_format format) -> VkFormat {
     return format == target_format::bgra8 ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
@@ -674,6 +675,10 @@ auto scene_renderer::draw_quad(const scene::node& target, base::recti clip, f32 
     constants.color[1] = source.green;
     constants.color[2] = source.blue;
     constants.color[3] = source.alpha;
+    constants.uv_rect[0] = style.texture_uv[0];
+    constants.uv_rect[1] = style.texture_uv[1];
+    constants.uv_rect[2] = style.texture_uv[2];
+    constants.uv_rect[3] = style.texture_uv[3];
 
     VkDescriptorSet texture_set = reinterpret_cast<VkDescriptorSet>(descriptor_set_);
     if (!shadow && style.texture != 0) {

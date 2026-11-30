@@ -2719,6 +2719,12 @@ auto core_protocol::input_method_count() const noexcept -> usize {
     return input_methods_.size();
 }
 
+auto core_protocol::set_viewport_source_callback(viewport_source_callback callback,
+                                                 void* context) noexcept -> void {
+    viewport_source_callback_ = callback;
+    viewport_source_context_ = context;
+}
+
 auto core_protocol::set_capture_pixels_callback(capture_pixels_callback callback,
                                                 void* context) noexcept -> void {
     capture_pixels_callback_ = callback;
@@ -3341,10 +3347,18 @@ auto viewport_object::request_destroy() -> result<void> {
 }
 
 auto viewport_object::request_set_source(f64 x, f64 y, f64 width, f64 height) -> result<void> {
-    static_cast<void>(x);
-    static_cast<void>(y);
-    static_cast<void>(width);
-    static_cast<void>(height);
+    if (width < 0.0 || height < 0.0) {
+        return std::unexpected(make_error(error_code::protocol, "viewport source is invalid"));
+    }
+    source_x = x;
+    source_y = y;
+    source_width = width;
+    source_height = height;
+    has_source = width > 0.0 && height > 0.0;
+    if (has_source && core->viewport_source_callback_ != nullptr) {
+        core->viewport_source_callback_(core->viewport_source_context_, surface, x, y, width,
+                                        height);
+    }
     return {};
 }
 

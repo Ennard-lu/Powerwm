@@ -268,6 +268,14 @@ auto on_subsurface_order(void* context, wayland::object_id parent_surface,
     session.compositor->scene->place_surface(child_key, sibling_key, above);
 }
 
+auto on_viewport_source(void* context, wayland::object_id surface, pwm::f64 x, pwm::f64 y,
+                        pwm::f64 width, pwm::f64 height) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    const pwm::u64 key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(surface);
+    session.compositor->scene->set_source_rect(key, x, y, width, height);
+}
+
 auto on_activation(void* context, wayland::object_id surface) -> void {
     auto& session = *static_cast<client_session*>(context);
     static_cast<void>(session.display.send_keyboard_enter(surface));
@@ -868,6 +876,7 @@ auto accept_client(compositor_state& state) -> void {
     session->display.set_session_lock_callback(on_session_lock, session.get());
     session->display.set_activation_callback(on_activation, session.get());
     session->display.set_subsurface_order_callback(on_subsurface_order, session.get());
+    session->display.set_viewport_source_callback(on_viewport_source, session.get());
     session->display.set_capture_pixels_callback(on_capture_pixels, session.get());
     session->display.set_pointer_warp_callback(on_pointer_warp, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());
