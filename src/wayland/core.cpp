@@ -13,16 +13,19 @@
 #include <content_type_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
-#include <lease_bindings.hpp>
+#include <data_control_bindings.hpp>
 #include <fifo_bindings.hpp>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
+#include <fullscreen_shell_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
 #include <input_method_bindings.hpp>
 #include <input_timestamps_bindings.hpp>
+#include <keyboard_grab_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
+#include <lease_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
 #include <pointer_gestures_bindings.hpp>
@@ -35,6 +38,7 @@
 #include <session_management_bindings.hpp>
 #include <single_pixel_buffer_bindings.hpp>
 #include <string_view>
+#include <syncobj_bindings.hpp>
 #include <system_bell_bindings.hpp>
 #include <tablet_bindings.hpp>
 #include <tearing_control_bindings.hpp>
@@ -663,6 +667,184 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto data_control_source_object::request_offer(std::string_view mime) -> result<void> {
+    if (std::ranges::find(mime_types, mime) == mime_types.end()) {
+        mime_types.emplace_back(mime);
+    }
+    return {};
+}
+
+auto data_control_source_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto data_control_offer_object::request_receive(std::string_view mime, handle_t fd)
+    -> result<void> {
+    for (const auto& source : core->data_control_sources_) {
+        if (source->id != this->source) {
+            continue;
+        }
+        generated::ext_data_control_source_v1::event_send event{};
+        std::get<0>(event.arguments) = mime;
+        std::get<1>(event.arguments) = fd;
+        protocol_writer writer;
+        if (auto encoded = generated::ext_data_control_source_v1::event_send::encode(
+                writer, source->id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return core->service().queue_event(writer);
+    }
+    platform::wayland::close_fd(fd);
+    return {};
+}
+
+auto data_control_offer_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto data_control_device_object::request_set_selection(object_id source_id) -> result<void> {
+    data_control_source_object* source = nullptr;
+    for (const auto& entry : core->data_control_sources_) {
+        if (entry->id == source_id) {
+            source = entry.get();
+            break;
+        }
+    }
+    return core->broadcast_data_control_selection(*this, source, false);
+}
+
+auto data_control_device_object::request_set_primary_selection(object_id source_id)
+    -> result<void> {
+    data_control_source_object* source = nullptr;
+    for (const auto& entry : core->data_control_sources_) {
+        if (entry->id == source_id) {
+            source = entry.get();
+            break;
+        }
+    }
+    return core->broadcast_data_control_selection(*this, source, true);
+}
+
+auto data_control_device_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto data_control_manager_object::request_create_data_source(object_id source) -> result<void> {
+    auto* object =
+        core->store(core->data_control_sources_, data_control_source_object{core, source});
+    return add_object<data_control_source_object, generated::ext_data_control_source_v1>(
+        core->service().connection_ref().objects(), source, *object);
+}
+
+auto data_control_manager_object::request_get_data_device(object_id device, object_id seat)
+    -> result<void> {
+    auto* object =
+        core->store(core->data_control_devices_, data_control_device_object{core, device, seat});
+    return add_object<data_control_device_object, generated::ext_data_control_device_v1>(
+        core->service().connection_ref().objects(), device, *object);
+}
+
+auto data_control_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto fullscreen_shell_object::request_present_surface(object_id surface, u32 method,
+                                                      object_id output) -> result<void> {
+    presented_surface = surface;
+    presented_output = output;
+    present_method = method;
+    return {};
+}
+
+auto fullscreen_shell_object::request_present_surface_for_mode(object_id surface, object_id output,
+                                                               i32 framerate, object_id feedback)
+    -> result<void> {
+    static_cast<void>(framerate);
+    presented_surface = surface;
+    presented_output = output;
+    auto* object =
+        core->store(core->fullscreen_feedbacks_, fullscreen_feedback_object{core, feedback});
+    if (auto added = add_object<fullscreen_feedback_object,
+                                generated::zwp_fullscreen_shell_mode_feedback_v1>(
+            core->service().connection_ref().objects(), feedback, *object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_fullscreen_shell_mode_feedback_v1::event_mode_successful event{};
+    protocol_writer writer;
+    if (auto encoded =
+            generated::zwp_fullscreen_shell_mode_feedback_v1::event_mode_successful::encode(
+                writer, feedback, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto fullscreen_shell_object::request_release() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto keyboard_grab_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto keyboard_grab_manager_object::request_grab_keyboard(object_id grab, object_id seat,
+                                                         object_id surface) -> result<void> {
+    auto* object =
+        core->store(core->keyboard_grabs_, keyboard_grab_object{core, grab, seat, surface});
+    return add_object<keyboard_grab_object, generated::zwp_xwayland_keyboard_grab_v1>(
+        core->service().connection_ref().objects(), grab, *object);
+}
+
+auto keyboard_grab_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto syncobj_timeline_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto syncobj_surface_object::request_set_acquire_point(object_id timeline, u32 point_hi,
+                                                       u32 point_lo) -> result<void> {
+    acquire_timeline = timeline;
+    acquire_point = (static_cast<u64>(point_hi) << 32U) | point_lo;
+    return {};
+}
+
+auto syncobj_surface_object::request_set_release_point(object_id timeline, u32 point_hi,
+                                                       u32 point_lo) -> result<void> {
+    release_timeline = timeline;
+    release_point = (static_cast<u64>(point_hi) << 32U) | point_lo;
+    return {};
+}
+
+auto syncobj_surface_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto syncobj_manager_object::request_get_surface(object_id syncobj_surface, object_id surface)
+    -> result<void> {
+    auto* object = core->store(core->syncobj_surfaces_,
+                               syncobj_surface_object{core, syncobj_surface, surface});
+    return add_object<syncobj_surface_object, generated::wp_linux_drm_syncobj_surface_v1>(
+        core->service().connection_ref().objects(), syncobj_surface, *object);
+}
+
+auto syncobj_manager_object::request_import_timeline(object_id timeline, handle_t fd)
+    -> result<void> {
+    auto* object = core->store(
+        core->syncobj_timelines_,
+        syncobj_timeline_object{core, timeline, platform::wayland::file_descriptor::adopt(fd)});
+    return add_object<syncobj_timeline_object, generated::wp_linux_drm_syncobj_timeline_v1>(
+        core->service().connection_ref().objects(), timeline, *object);
+}
+
+auto syncobj_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
 }
 
 auto security_context_object::request_destroy() -> result<void> {
@@ -2844,6 +3026,39 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::ext_data_control_manager_v1::name) {
+        auto* object = store(data_control_managers_, data_control_manager_object{this, id});
+        return add_object<data_control_manager_object, generated::ext_data_control_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_fullscreen_shell_v1::name) {
+        auto* object = store(fullscreen_shells_, fullscreen_shell_object{this, id});
+        if (auto added = add_object<fullscreen_shell_object, generated::zwp_fullscreen_shell_v1>(
+                service_->connection_ref().objects(), id, *object);
+            !added) {
+            return std::unexpected(added.error());
+        }
+        generated::zwp_fullscreen_shell_v1::event_capability caps{};
+        std::get<0>(caps.arguments) = 3U;
+        protocol_writer writer;
+        if (auto encoded =
+                generated::zwp_fullscreen_shell_v1::event_capability::encode(writer, id, caps);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    if (interface == generated::zwp_xwayland_keyboard_grab_manager_v1::name) {
+        auto* object = store(keyboard_grab_managers_, keyboard_grab_manager_object{this, id});
+        return add_object<keyboard_grab_manager_object,
+                          generated::zwp_xwayland_keyboard_grab_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::wp_linux_drm_syncobj_manager_v1::name) {
+        auto* object = store(syncobj_managers_, syncobj_manager_object{this, id});
+        return add_object<syncobj_manager_object, generated::wp_linux_drm_syncobj_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::wp_security_context_manager_v1::name) {
         auto* object = store(security_context_managers_, security_context_manager_object{this, id});
         return add_object<security_context_manager_object,
@@ -3495,6 +3710,17 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(drm_lease_devices_, id));
     static_cast<void>(discard_entry(drm_lease_requests_, id));
     static_cast<void>(discard_entry(drm_leases_, id));
+    static_cast<void>(discard_entry(data_control_managers_, id));
+    static_cast<void>(discard_entry(data_control_devices_, id));
+    static_cast<void>(discard_entry(data_control_sources_, id));
+    static_cast<void>(discard_entry(data_control_offers_, id));
+    static_cast<void>(discard_entry(fullscreen_shells_, id));
+    static_cast<void>(discard_entry(fullscreen_feedbacks_, id));
+    static_cast<void>(discard_entry(keyboard_grab_managers_, id));
+    static_cast<void>(discard_entry(keyboard_grabs_, id));
+    static_cast<void>(discard_entry(syncobj_managers_, id));
+    static_cast<void>(discard_entry(syncobj_timelines_, id));
+    static_cast<void>(discard_entry(syncobj_surfaces_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3641,6 +3867,126 @@ auto core_protocol::tearing_hint(object_id control) const -> std::optional<u32> 
     for (const auto& entry : tearing_controls_) {
         if (entry->id == control) {
             return entry->hint;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::broadcast_data_control_selection(data_control_device_object& device,
+                                                     data_control_source_object* source,
+                                                     bool primary) -> result<void> {
+    static_cast<void>(device);
+    for (const auto& target : data_control_devices_) {
+        object_id offer_id = 0;
+        if (source != nullptr) {
+            offer_id = next_server_id_++;
+            auto* offer =
+                store(data_control_offers_,
+                      data_control_offer_object{this, offer_id, source->id, source->mime_types});
+            if (auto added =
+                    add_object<data_control_offer_object, generated::ext_data_control_offer_v1>(
+                        service_->connection_ref().objects(), offer_id, *offer, true);
+                !added) {
+                return std::unexpected(added.error());
+            }
+            generated::ext_data_control_device_v1::event_data_offer offer_event{};
+            std::get<0>(offer_event.arguments) = offer_id;
+            protocol_writer offer_writer;
+            if (auto encoded = generated::ext_data_control_device_v1::event_data_offer::encode(
+                    offer_writer, target->id, offer_event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+            if (auto queued = service_->queue_event(offer_writer); !queued) {
+                return std::unexpected(queued.error());
+            }
+            for (const auto& mime : source->mime_types) {
+                generated::ext_data_control_offer_v1::event_offer mime_event{};
+                std::get<0>(mime_event.arguments) = std::string_view{mime};
+                protocol_writer mime_writer;
+                if (auto encoded = generated::ext_data_control_offer_v1::event_offer::encode(
+                        mime_writer, offer_id, mime_event);
+                    !encoded) {
+                    return std::unexpected(encoded.error());
+                }
+                if (auto queued = service_->queue_event(mime_writer); !queued) {
+                    return std::unexpected(queued.error());
+                }
+            }
+        }
+        protocol_writer selection_writer;
+        if (primary) {
+            target->primary_selection = offer_id;
+            generated::ext_data_control_device_v1::event_primary_selection event{};
+            std::get<0>(event.arguments) = offer_id;
+            if (auto encoded =
+                    generated::ext_data_control_device_v1::event_primary_selection::encode(
+                        selection_writer, target->id, event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+        } else {
+            target->selection = offer_id;
+            generated::ext_data_control_device_v1::event_selection event{};
+            std::get<0>(event.arguments) = offer_id;
+            if (auto encoded = generated::ext_data_control_device_v1::event_selection::encode(
+                    selection_writer, target->id, event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+        }
+        if (auto queued = service_->queue_event(selection_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    if (source == nullptr) {
+        return {};
+    }
+    return service_->notify_data_source(source->id, 0);
+}
+
+auto core_protocol::data_control_selection(object_id device) const -> std::optional<object_id> {
+    for (const auto& entry : data_control_devices_) {
+        if (entry->id == device) {
+            return entry->selection;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::fullscreen_surface() const -> std::optional<object_id> {
+    for (const auto& entry : fullscreen_shells_) {
+        if (entry->presented_surface != 0) {
+            return entry->presented_surface;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::keyboard_grab(object_id surface) const -> std::optional<bool> {
+    for (const auto& entry : keyboard_grabs_) {
+        if (entry->surface == surface) {
+            return true;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::syncobj_acquire(object_id surface) const
+    -> std::optional<std::pair<object_id, u64>> {
+    for (const auto& entry : syncobj_surfaces_) {
+        if (entry->surface == surface && entry->acquire_timeline != 0) {
+            return std::pair{entry->acquire_timeline, entry->acquire_point};
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::syncobj_release(object_id surface) const
+    -> std::optional<std::pair<object_id, u64>> {
+    for (const auto& entry : syncobj_surfaces_) {
+        if (entry->surface == surface && entry->release_timeline != 0) {
+            return std::pair{entry->release_timeline, entry->release_point};
         }
     }
     return std::nullopt;
@@ -4259,6 +4605,11 @@ auto core_protocol::data_source_mime_types(object_id source) const -> std::span<
             return object->mime_types;
         }
     }
+    for (const auto& object : data_control_sources_) {
+        if (object->id == source) {
+            return object->mime_types;
+        }
+    }
     return {};
 }
 
@@ -4266,6 +4617,11 @@ auto core_protocol::data_source_actions(object_id source) const noexcept -> u32 
     for (const auto& object : data_sources_) {
         if (object->id == source) {
             return object->actions;
+        }
+    }
+    for (const auto& object : data_control_sources_) {
+        if (object->id == source) {
+            return 0;
         }
     }
     return 0;

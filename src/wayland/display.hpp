@@ -304,6 +304,18 @@ class display_service {
     [[nodiscard]] auto security_context_app_id(object_id context) const
         -> std::optional<std::string>;
 
+    [[nodiscard]] auto data_control_selection(object_id device) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto fullscreen_surface() const -> std::optional<object_id>;
+
+    [[nodiscard]] auto keyboard_grab(object_id surface) const -> std::optional<bool>;
+
+    [[nodiscard]] auto syncobj_acquire(object_id surface) const
+        -> std::optional<std::pair<object_id, u64>>;
+
+    [[nodiscard]] auto syncobj_release(object_id surface) const
+        -> std::optional<std::pair<object_id, u64>>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 

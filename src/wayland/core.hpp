@@ -588,6 +588,118 @@ struct session_lock_manager_object {
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
 };
 
+struct data_control_source_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    std::vector<std::string> mime_types;
+
+    [[nodiscard]] auto request_offer(std::string_view mime) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct data_control_offer_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id source = 0;
+    std::vector<std::string> mime_types;
+
+    [[nodiscard]] auto request_receive(std::string_view mime, handle_t fd) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct data_control_device_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id seat = 0;
+    object_id selection = 0;
+    object_id primary_selection = 0;
+
+    [[nodiscard]] auto request_set_selection(object_id source) -> result<void>;
+    [[nodiscard]] auto request_set_primary_selection(object_id source) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct data_control_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_create_data_source(object_id source) -> result<void>;
+    [[nodiscard]] auto request_get_data_device(object_id device, object_id seat) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct fullscreen_feedback_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+};
+
+struct fullscreen_shell_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id presented_surface = 0;
+    object_id presented_output = 0;
+    u32 present_method = 0;
+
+    [[nodiscard]] auto request_present_surface(object_id surface, u32 method, object_id output)
+        -> result<void>;
+    [[nodiscard]] auto request_present_surface_for_mode(object_id surface, object_id output,
+                                                        i32 framerate, object_id feedback)
+        -> result<void>;
+    [[nodiscard]] auto request_release() -> result<void>;
+};
+
+struct keyboard_grab_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id seat = 0;
+    object_id surface = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct keyboard_grab_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_grab_keyboard(object_id grab, object_id seat, object_id surface)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct syncobj_timeline_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    platform::wayland::file_descriptor timeline_fd;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct syncobj_surface_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    object_id acquire_timeline = 0;
+    object_id release_timeline = 0;
+    u64 acquire_point = 0;
+    u64 release_point = 0;
+
+    [[nodiscard]] auto request_set_acquire_point(object_id timeline, u32 point_hi, u32 point_lo)
+        -> result<void>;
+    [[nodiscard]] auto request_set_release_point(object_id timeline, u32 point_hi, u32 point_lo)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct syncobj_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_surface(object_id syncobj_surface, object_id surface)
+        -> result<void>;
+    [[nodiscard]] auto request_import_timeline(object_id timeline, handle_t fd) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
 struct security_context_object {
     core_protocol* core = nullptr;
     object_id id = 0;
@@ -1375,6 +1487,18 @@ class core_protocol {
     [[nodiscard]] auto security_context_app_id(object_id context) const
         -> std::optional<std::string>;
 
+    [[nodiscard]] auto data_control_selection(object_id device) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto fullscreen_surface() const -> std::optional<object_id>;
+
+    [[nodiscard]] auto keyboard_grab(object_id surface) const -> std::optional<bool>;
+
+    [[nodiscard]] auto syncobj_acquire(object_id surface) const
+        -> std::optional<std::pair<object_id, u64>>;
+
+    [[nodiscard]] auto syncobj_release(object_id surface) const
+        -> std::optional<std::pair<object_id, u64>>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 
@@ -1472,6 +1596,12 @@ class core_protocol {
     friend struct background_effect_manager_object;
     friend struct color_representation_manager_object;
     friend struct security_context_manager_object;
+    friend struct data_control_manager_object;
+    friend struct data_control_device_object;
+    friend struct data_control_offer_object;
+    friend struct fullscreen_shell_object;
+    friend struct keyboard_grab_manager_object;
+    friend struct syncobj_manager_object;
     friend struct drm_lease_device_object;
     friend struct drm_lease_request_object;
     friend struct toplevel_tag_manager_object;
@@ -1513,6 +1643,9 @@ class core_protocol {
         -> workspace_manager_object*;
     [[nodiscard]] auto send_workspace_events(workspace_manager_object& manager,
                                              workspace_object& workspace) -> result<void>;
+    [[nodiscard]] auto broadcast_data_control_selection(data_control_device_object& device,
+                                                        data_control_source_object* source,
+                                                        bool primary) -> result<void>;
     [[nodiscard]] auto send_shm_formats(object_id id) -> result<void>;
     [[nodiscard]] auto send_output_events(object_id id, u32 version) -> result<void>;
     [[nodiscard]] auto send_seat_events(object_id id, u32 version) -> result<void>;
@@ -1641,6 +1774,17 @@ class core_protocol {
     std::vector<std::unique_ptr<drm_lease_device_object>> drm_lease_devices_;
     std::vector<std::unique_ptr<drm_lease_request_object>> drm_lease_requests_;
     std::vector<std::unique_ptr<drm_lease_object>> drm_leases_;
+    std::vector<std::unique_ptr<data_control_manager_object>> data_control_managers_;
+    std::vector<std::unique_ptr<data_control_device_object>> data_control_devices_;
+    std::vector<std::unique_ptr<data_control_source_object>> data_control_sources_;
+    std::vector<std::unique_ptr<data_control_offer_object>> data_control_offers_;
+    std::vector<std::unique_ptr<fullscreen_shell_object>> fullscreen_shells_;
+    std::vector<std::unique_ptr<fullscreen_feedback_object>> fullscreen_feedbacks_;
+    std::vector<std::unique_ptr<keyboard_grab_manager_object>> keyboard_grab_managers_;
+    std::vector<std::unique_ptr<keyboard_grab_object>> keyboard_grabs_;
+    std::vector<std::unique_ptr<syncobj_manager_object>> syncobj_managers_;
+    std::vector<std::unique_ptr<syncobj_timeline_object>> syncobj_timelines_;
+    std::vector<std::unique_ptr<syncobj_surface_object>> syncobj_surfaces_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

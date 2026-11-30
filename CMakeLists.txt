@@ -796,6 +796,70 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-data-control-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-data-control-v1.xml"
+    COMMENT "Generating data_control bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/fullscreen-shell-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/fullscreen-shell-unstable-v1.xml"
+    COMMENT "Generating fullscreen_shell bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/xwayland-keyboard-grab-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/xwayland-keyboard-grab-unstable-v1.xml"
+    COMMENT "Generating keyboard_grab bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/linux-drm-syncobj-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/linux-drm-syncobj-v1.xml"
+    COMMENT "Generating syncobj bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -854,6 +918,10 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/input_timestamps_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/security_context_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/lease_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/data_control_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src

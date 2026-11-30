@@ -18,15 +18,18 @@
 #include <color_representation_bindings.hpp>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
-#include <lease_bindings.hpp>
+#include <data_control_bindings.hpp>
 #include <filesystem>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
+#include <fullscreen_shell_bindings.hpp>
 #include <idle_inhibit_bindings.hpp>
 #include <idle_notify_bindings.hpp>
 #include <input_timestamps_bindings.hpp>
+#include <keyboard_grab_bindings.hpp>
 #include <keyboard_shortcuts_inhibit_bindings.hpp>
 #include <layer_shell_bindings.hpp>
+#include <lease_bindings.hpp>
 #include <linux_dmabuf_bindings.hpp>
 #include <pointer_constraints_bindings.hpp>
 #include <pointer_gestures_bindings.hpp>
@@ -39,6 +42,7 @@
 #include <session_management_bindings.hpp>
 #include <span>
 #include <string_view>
+#include <syncobj_bindings.hpp>
 #include <system_bell_bindings.hpp>
 #include <tablet_bindings.hpp>
 #include <text_input_bindings.hpp>
@@ -4429,6 +4433,282 @@ auto test_security_and_lease() -> bool {
     return drm_fd_events == 1 && device_done == 1 && lease_fd_events == 1 && fds.size() >= 2;
 }
 
+auto test_data_control() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-data-control.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 control_global = display.add_global("ext_data_control_manager_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(2, 0));
+    static_cast<void>(requests.write_u32(control_global));
+    static_cast<void>(requests.write_string("ext_data_control_manager_v1"));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_new_id(3));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(4));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_string("text/plain"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 1));
+    static_cast<void>(requests.write_new_id(5));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 0));
+    static_cast<void>(requests.write_object(4));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(4) == nullptr || server.objects().find(5) == nullptr) {
+        return false;
+    }
+    const auto selection = display.data_control_selection(5);
+    if (!selection || *selection == 0) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    object_id offer_id = 0;
+    object_id selected_offer = 0;
+    pwm::u32 mime_count = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 5 && header->opcode == 0) {
+            auto event = generated::ext_data_control_device_v1::event_data_offer::decode(reader);
+            if (!event) {
+                return false;
+            }
+            offer_id = std::get<0>(event->arguments);
+        } else if (header->object == 5 && header->opcode == 1) {
+            auto event = generated::ext_data_control_device_v1::event_selection::decode(reader);
+            if (!event) {
+                return false;
+            }
+            selected_offer = std::get<0>(event->arguments);
+        } else if (header->object == offer_id && header->opcode == 0) {
+            auto event = generated::ext_data_control_offer_v1::event_offer::decode(reader);
+            if (!event) {
+                return false;
+            }
+            if (std::get<0>(event->arguments) == "text/plain") {
+                ++mime_count;
+            }
+        }
+        offset += header->size;
+    }
+    if (offer_id == 0 || selected_offer != offer_id || mime_count != 1) {
+        return false;
+    }
+
+    auto pipe_result = transport::create_pipe();
+    if (!pipe_result) {
+        return false;
+    }
+    wayland::protocol_writer receive;
+    static_cast<void>(receive.begin_message(offer_id, 0));
+    static_cast<void>(receive.write_string("text/plain"));
+    static_cast<void>(receive.write_fd(pipe_result->read.fd()));
+    static_cast<void>(receive.end_message());
+    auto receive_sent = client.send(receive.bytes(), receive.fds());
+    if (!receive_sent || !server.receive_available() || !server.dispatch_available() ||
+        !server.flush()) {
+        return false;
+    }
+
+    std::vector<std::byte> send_input;
+    std::vector<pwm::handle_t> send_fds;
+    if (!drain_client(client, send_input, send_fds)) {
+        return false;
+    }
+    bool saw_send = false;
+    offset = 0;
+    while (offset + sizeof(wayland::message_header) <= send_input.size()) {
+        auto header =
+            wayland::decode_header(std::span<const std::byte>{send_input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 4 && header->opcode == 0) {
+            saw_send = true;
+        }
+        offset += header->size;
+    }
+    return saw_send && !send_fds.empty();
+}
+
+auto test_grab_sync_fullscreen() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-grab.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 grab_global = display.add_global("zwp_xwayland_keyboard_grab_manager_v1", 1);
+    const u32 fullscreen_global = display.add_global("zwp_fullscreen_shell_v1", 1);
+    const u32 syncobj_global = display.add_global("wp_linux_drm_syncobj_manager_v1", 1);
+
+    auto pipe_result = transport::create_pipe();
+    if (!pipe_result) {
+        return false;
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(grab_global, "zwp_xwayland_keyboard_grab_manager_v1", 1, 4);
+    bind_global(fullscreen_global, "zwp_fullscreen_shell_v1", 1, 5);
+    bind_global(syncobj_global, "wp_linux_drm_syncobj_manager_v1", 1, 6);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 1));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 2));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_i32(60));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 2));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_fd(pipe_result->read.fd()));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 1));
+    static_cast<void>(requests.write_object(11));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_u32(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 2));
+    static_cast<void>(requests.write_object(11));
+    static_cast<void>(requests.write_u32(3));
+    static_cast<void>(requests.write_u32(4));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(8) == nullptr || server.objects().find(9) == nullptr ||
+        server.objects().find(10) == nullptr || server.objects().find(11) == nullptr) {
+        return false;
+    }
+    if (display.keyboard_grab(7) != true) {
+        return false;
+    }
+    if (display.fullscreen_surface() != 7) {
+        return false;
+    }
+    const auto acquire = display.syncobj_acquire(7);
+    const auto release = display.syncobj_release(7);
+    if (!acquire || acquire->first != 11 || acquire->second != ((pwm::u64{1} << 32U) | 2U)) {
+        return false;
+    }
+    if (!release || release->first != 11 || release->second != ((pwm::u64{3} << 32U) | 4U)) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 capability = 0;
+    pwm::u32 mode_successful = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 5 && header->opcode == 0) {
+            ++capability;
+        } else if (header->object == 9 && header->opcode == 0) {
+            ++mode_successful;
+        }
+        offset += header->size;
+    }
+    return capability == 1 && mode_successful == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -4643,6 +4923,14 @@ int main() {
     }
     if (!test_security_and_lease()) {
         std::println(stderr, "security and lease test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_data_control()) {
+        std::println(stderr, "data control test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_grab_sync_fullscreen()) {
+        std::println(stderr, "grab/sync/fullscreen test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

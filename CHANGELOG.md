@@ -146,6 +146,10 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Added `ext_data_control_manager_v1` clipboard sources/devices/offers feeding the
+  existing selection broker, `zwp_fullscreen_shell_v1` presentation and mode feedback,
+  `zwp_xwayland_keyboard_grab_manager_v1` grabs, and `wp_linux_drm_syncobj_manager_v1`
+  timeline and surface points.
 - Added `wp_security_context_manager_v1` sandbox contexts with listener fd ownership,
   and `wp_drm_lease_device_v1` lease devices, requests, and leases with fd transfer.
 - Added `wp_color_representation_manager_v1` surface alpha/coefficient settings,

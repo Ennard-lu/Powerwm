@@ -135,6 +135,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_input_timestamps_manager_v1", 1);
     add_global("wp_security_context_manager_v1", 1);
     add_global("wp_drm_lease_device_v1", 1);
+    add_global("ext_data_control_manager_v1", 1);
+    add_global("zwp_fullscreen_shell_v1", 1);
+    add_global("zwp_xwayland_keyboard_grab_manager_v1", 1);
+    add_global("wp_linux_drm_syncobj_manager_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -742,6 +746,28 @@ auto display_service::security_context_committed(object_id context) const -> std
 auto display_service::security_context_app_id(object_id context) const
     -> std::optional<std::string> {
     return core_.security_context_app_id(context);
+}
+
+auto display_service::data_control_selection(object_id device) const -> std::optional<object_id> {
+    return core_.data_control_selection(device);
+}
+
+auto display_service::fullscreen_surface() const -> std::optional<object_id> {
+    return core_.fullscreen_surface();
+}
+
+auto display_service::keyboard_grab(object_id surface) const -> std::optional<bool> {
+    return core_.keyboard_grab(surface);
+}
+
+auto display_service::syncobj_acquire(object_id surface) const
+    -> std::optional<std::pair<object_id, u64>> {
+    return core_.syncobj_acquire(surface);
+}
+
+auto display_service::syncobj_release(object_id surface) const
+    -> std::optional<std::pair<object_id, u64>> {
+    return core_.syncobj_release(surface);
 }
 
 auto display_service::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
