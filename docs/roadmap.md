@@ -242,8 +242,10 @@ libwayland.
 
 Known semantic gaps (not required for the protocol conformance above):
 
-- input-method preedit styling metadata is ignored; cursor position is forwarded;
-- output capture needs a compositor callback; without one it falls back to a gradient.
+- input-method preedit styling metadata has no representation in text-input v3 and is not
+  forwarded; cursor position is forwarded;
+- capture frames fail with `failed` when no real pixels are available instead of emitting
+  synthetic content.
 
 Exit: handshake with real libwayland clients; fd stress test; protocol errors do not
 crash; 24-hour fuzz; no `libwayland-*` in `ldd`.

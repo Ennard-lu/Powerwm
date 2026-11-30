@@ -1150,91 +1150,9 @@ auto capture_frame_object::request_damage_buffer(i32 x, i32 y, i32 width, i32 he
 }
 
 auto capture_frame_object::request_capture() -> result<void> {
-    if (buffer != 0) {
-        buffer_object* destination = core->buffer(buffer);
-        if (destination != nullptr) {
-            auto pixels = core->buffer_pixels_writable(buffer);
-            if (pixels) {
-                object_id source_surface = 0;
-                for (const auto& session : core->capture_sessions_) {
-                    if (session->id != this->session) {
-                        continue;
-                    }
-                    for (const auto& source : core->capture_sources_) {
-                        if (source->id != session->source || source->toplevel == 0) {
-                            continue;
-                        }
-                        for (const auto& listing : core->service().toplevel_listings()) {
-                            if (listing.id == source->toplevel) {
-                                source_surface = listing.surface;
-                            }
-                        }
-                    }
-                }
-                bool filled = false;
-                object_id output_source = 0;
-                for (const auto& session : core->capture_sessions_) {
-                    if (session->id != this->session) {
-                        continue;
-                    }
-                    for (const auto& source : core->capture_sources_) {
-                        if (source->id == session->source && source->output != 0) {
-                            output_source = source->output;
-                        }
-                    }
-                }
-                if (output_source != 0 && core->capture_pixels_callback_ != nullptr) {
-                    filled = core->capture_pixels_callback_(core->capture_pixels_context_, buffer,
-                                                            static_cast<u32>(destination->width),
-                                                            static_cast<u32>(destination->height));
-                }
-                const buffer_object* origin = nullptr;
-                if (source_surface != 0) {
-                    if (auto* surface = core->surface(source_surface); surface != nullptr) {
-                        origin = core->buffer(surface->current_buffer);
-                    }
-                }
-                auto source_pixels =
-                    origin != nullptr
-                        ? core->buffer_pixels(origin->id)
-                        : result<std::span<const std::byte>>{std::span<const std::byte>{}};
-                const i32 width = destination->width;
-                const i32 height = destination->height;
-                for (i32 y = 0; y < height && !filled; ++y) {
-                    for (i32 x = 0; x < width; ++x) {
-                        const usize target_index =
-                            (static_cast<usize>(y) * static_cast<usize>(destination->stride) +
-                             static_cast<usize>(x) * 4U);
-                        if (target_index + 4U > pixels->size()) {
-                            break;
-                        }
-                        if (origin != nullptr && source_pixels && !source_pixels->empty()) {
-                            const i32 sx = origin->width > 0 ? x * origin->width / width : 0;
-                            const i32 sy = origin->height > 0 ? y * origin->height / height : 0;
-                            const usize source_index =
-                                static_cast<usize>(sy) * static_cast<usize>(origin->stride) +
-                                static_cast<usize>(sx) * 4U;
-                            if (source_index + 4U <= source_pixels->size()) {
-                                (*pixels)[target_index] = (*source_pixels)[source_index];
-                                (*pixels)[target_index + 1U] = (*source_pixels)[source_index + 1U];
-                                (*pixels)[target_index + 2U] = (*source_pixels)[source_index + 2U];
-                                (*pixels)[target_index + 3U] = (*source_pixels)[source_index + 3U];
-                                continue;
-                            }
-                        }
-                        const auto shade = static_cast<std::byte>((x + y) & 0xff);
-                        (*pixels)[target_index] = shade;
-                        (*pixels)[target_index + 1U] = shade;
-                        (*pixels)[target_index + 2U] = shade;
-                        (*pixels)[target_index + 3U] = std::byte{0xff};
-                    }
-                }
-            }
-        }
-    }
-    if (buffer == 0) {
+    const auto fail = [this](u32 reason) -> result<void> {
         generated::ext_image_copy_capture_frame_v1::event_failed event{};
-        std::get<0>(event.arguments) = 1U;
+        std::get<0>(event.arguments) = reason;
         protocol_writer writer;
         if (auto encoded =
                 generated::ext_image_copy_capture_frame_v1::event_failed::encode(writer, id, event);
@@ -1242,6 +1160,85 @@ auto capture_frame_object::request_capture() -> result<void> {
             return std::unexpected(encoded.error());
         }
         return core->service().queue_event(writer);
+    };
+    if (buffer == 0) {
+        return fail(1);
+    }
+    buffer_object* destination = core->buffer(buffer);
+    if (destination == nullptr) {
+        return fail(0);
+    }
+    auto pixels = core->buffer_pixels_writable(buffer);
+    if (!pixels || pixels->empty()) {
+        return fail(0);
+    }
+    object_id source_surface = 0;
+    object_id output_source = 0;
+    for (const auto& session : core->capture_sessions_) {
+        if (session->id != this->session) {
+            continue;
+        }
+        for (const auto& source : core->capture_sources_) {
+            if (source->id != session->source) {
+                continue;
+            }
+            if (source->output != 0) {
+                output_source = source->output;
+            }
+            if (source->toplevel != 0) {
+                for (const auto& listing : core->service().toplevel_listings()) {
+                    if (listing.id == source->toplevel) {
+                        source_surface = listing.surface;
+                    }
+                }
+            }
+        }
+    }
+
+    bool captured = false;
+    if (output_source != 0 && core->capture_pixels_callback_ != nullptr) {
+        captured = core->capture_pixels_callback_(core->capture_pixels_context_, buffer,
+                                                  static_cast<u32>(destination->width),
+                                                  static_cast<u32>(destination->height));
+    }
+    const buffer_object* origin = nullptr;
+    if (!captured && source_surface != 0) {
+        if (auto* surface = core->surface(source_surface); surface != nullptr) {
+            origin = core->buffer(surface->current_buffer);
+        }
+    }
+    if (!captured && origin != nullptr) {
+        auto source_pixels = core->buffer_pixels(origin->id);
+        if (source_pixels && !source_pixels->empty()) {
+            const i32 width = destination->width;
+            const i32 height = destination->height;
+            for (i32 y = 0; y < height; ++y) {
+                for (i32 x = 0; x < width; ++x) {
+                    const usize target_index =
+                        (static_cast<usize>(y) * static_cast<usize>(destination->stride) +
+                         static_cast<usize>(x) * 4U);
+                    if (target_index + 4U > pixels->size()) {
+                        break;
+                    }
+                    const i32 sx = origin->width > 0 ? x * origin->width / width : 0;
+                    const i32 sy = origin->height > 0 ? y * origin->height / height : 0;
+                    const usize source_index =
+                        static_cast<usize>(sy) * static_cast<usize>(origin->stride) +
+                        static_cast<usize>(sx) * 4U;
+                    if (source_index + 4U > source_pixels->size()) {
+                        continue;
+                    }
+                    (*pixels)[target_index] = (*source_pixels)[source_index];
+                    (*pixels)[target_index + 1U] = (*source_pixels)[source_index + 1U];
+                    (*pixels)[target_index + 2U] = (*source_pixels)[source_index + 2U];
+                    (*pixels)[target_index + 3U] = (*source_pixels)[source_index + 3U];
+                }
+            }
+            captured = true;
+        }
+    }
+    if (!captured) {
+        return fail(0);
     }
     generated::ext_image_copy_capture_frame_v1::event_transform transform{};
     std::get<0>(transform.arguments) = 0U;

@@ -158,6 +158,9 @@ pre-1.0 `0.x.y` convention.
   toplevel size limits, and positioner reactive/parent-configure. Remaining empty
   handlers are protocol hints or documented semantic gaps (layer popups, viewport
   source cropping, subsurface sibling ordering, preedit styling metadata).
+- Capture frames now report `failed` when the source has no real pixels (missing buffer,
+  unknown destination, or output without a compositor callback) instead of synthesizing a
+  gradient.
 - Output capture sources now read back the compositor's last presented dma-buf frame
   through a capture callback and copy it into the client buffer; the gradient remains
   only as a fallback when no output frame or writable buffer is available.

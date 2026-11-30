@@ -4979,6 +4979,7 @@ auto test_capture_and_explicit_sync() -> bool {
     pwm::u32 shm_format = 0;
     pwm::u32 session_done = 0;
     pwm::u32 frame_events = 0;
+    pwm::u32 frame_failed = 0;
     pwm::u32 release_events = 0;
     pwm::usize offset = 0;
     while (offset + sizeof(wayland::message_header) <= input.size()) {
@@ -4992,6 +4993,8 @@ auto test_capture_and_explicit_sync() -> bool {
             ++shm_format;
         } else if (header->object == 9 && header->opcode == 4) {
             ++session_done;
+        } else if (header->object == 10 && header->opcode == 4) {
+            ++frame_failed;
         } else if (header->object == 10 && header->opcode <= 3) {
             ++frame_events;
         } else if (header->object == 13 && header->opcode == 1) {
@@ -4999,8 +5002,8 @@ auto test_capture_and_explicit_sync() -> bool {
         }
         offset += header->size;
     }
-    return buffer_size == 1 && shm_format == 1 && session_done == 1 && frame_events == 4 &&
-           release_events == 1;
+    return buffer_size == 1 && shm_format == 1 && session_done == 1 && frame_events == 0 &&
+           frame_failed == 1 && release_events == 1;
 }
 
 auto test_color_management() -> bool {
