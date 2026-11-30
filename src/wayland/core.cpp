@@ -481,21 +481,6 @@ auto input_method_context_object::request_grab_keyboard(object_id keyboard) -> r
     if (auto keymap = core->send_keyboard_keymap(keyboard); !keymap) {
         return keymap;
     }
-    if (core->text_input_focus_ != 0) {
-        generated::wl_keyboard::event_enter enter{};
-        std::get<0>(enter.arguments) = core->service().next_serial();
-        std::get<1>(enter.arguments) = core->text_input_focus_;
-        std::get<2>(enter.arguments) = std::span<const std::byte>{};
-        protocol_writer enter_writer;
-        if (auto encoded =
-                generated::wl_keyboard::event_enter::encode(enter_writer, keyboard, enter);
-            !encoded) {
-            return std::unexpected(encoded.error());
-        }
-        if (auto queued = core->service().queue_event(enter_writer); !queued) {
-            return std::unexpected(queued.error());
-        }
-    }
     generated::wl_keyboard::event_modifiers modifiers{};
     std::get<0>(modifiers.arguments) = core->service().next_serial();
     std::get<1>(modifiers.arguments) = 0U;
@@ -2482,6 +2467,11 @@ auto text_input_object::request_enable() -> result<void> {
         core->text_input_activation_callback_(core->text_input_activation_context_,
                                               core->text_input_focus_);
     }
+    if (core->text_input_state_callback_ != nullptr) {
+        core->text_input_state_callback_(core->text_input_state_context_, surrounding_text,
+                                         surrounding_cursor, surrounding_anchor, content_hint,
+                                         content_type);
+    }
     if (core->text_input_focus_ == 0) {
         return {};
     }
@@ -2505,6 +2495,11 @@ auto text_input_object::request_set_surrounding_text(std::string_view text, i32 
     surrounding_text = std::string{text};
     surrounding_cursor = cursor;
     surrounding_anchor = anchor;
+    if (core->text_input_state_callback_ != nullptr) {
+        core->text_input_state_callback_(core->text_input_state_context_, surrounding_text,
+                                         surrounding_cursor, surrounding_anchor, content_hint,
+                                         content_type);
+    }
     for (const auto& method : core->input_methods_) {
         if (method->context != 0) {
             static_cast<void>(core->forward_text_input_state(method->context));
@@ -2521,6 +2516,11 @@ auto text_input_object::request_set_text_change_cause(u32 cause) -> result<void>
 auto text_input_object::request_set_content_type(u32 hint, u32 purpose) -> result<void> {
     content_hint = hint;
     content_type = purpose;
+    if (core->text_input_state_callback_ != nullptr) {
+        core->text_input_state_callback_(core->text_input_state_context_, surrounding_text,
+                                         surrounding_cursor, surrounding_anchor, content_hint,
+                                         content_type);
+    }
     for (const auto& method : core->input_methods_) {
         if (method->context != 0) {
             static_cast<void>(core->forward_text_input_state(method->context));
@@ -2592,6 +2592,38 @@ auto text_input_manager_object::request_get_text_input(object_id text_input, obj
 
 auto core_protocol::input_method_count() const noexcept -> usize {
     return input_methods_.size();
+}
+
+auto core_protocol::send_input_method_context_state(std::string_view text, i32 cursor, i32 anchor,
+                                                    u32 hint, u32 purpose) -> result<void> {
+    for (const auto& context : input_method_contexts_) {
+        generated::zwp_input_method_context_v1::event_surrounding_text surrounding{};
+        std::get<0>(surrounding.arguments) = text;
+        std::get<1>(surrounding.arguments) = static_cast<u32>(cursor);
+        std::get<2>(surrounding.arguments) = static_cast<u32>(anchor);
+        protocol_writer surrounding_writer;
+        if (auto encoded = generated::zwp_input_method_context_v1::event_surrounding_text::encode(
+                surrounding_writer, context->id, surrounding);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(surrounding_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::zwp_input_method_context_v1::event_content_type content{};
+        std::get<0>(content.arguments) = hint;
+        std::get<1>(content.arguments) = purpose;
+        protocol_writer content_writer;
+        if (auto encoded = generated::zwp_input_method_context_v1::event_content_type::encode(
+                content_writer, context->id, content);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(content_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
 }
 
 auto core_protocol::forward_text_input_state(object_id context) -> result<void> {
@@ -4980,6 +5012,12 @@ auto core_protocol::set_input_method_key_callbacks(input_method_key_callback key
     input_method_key_callback_ = key;
     input_method_modifiers_callback_ = modifiers;
     input_method_text_context_ = context;
+}
+
+auto core_protocol::set_text_input_state_callback(text_input_state_callback callback,
+                                                  void* context) noexcept -> void {
+    text_input_state_callback_ = callback;
+    text_input_state_context_ = context;
 }
 
 auto core_protocol::set_session_lock_callback(session_lock_callback callback,

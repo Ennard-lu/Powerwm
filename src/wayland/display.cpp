@@ -831,6 +831,16 @@ auto display_service::activate_input_methods(object_id surface) -> result<void> 
     return core_.activate_input_methods(surface);
 }
 
+auto display_service::set_text_input_state_callback(text_input_state_callback callback,
+                                                    void* context) noexcept -> void {
+    core_.set_text_input_state_callback(callback, context);
+}
+
+auto display_service::send_input_method_context_state(std::string_view text, i32 cursor, i32 anchor,
+                                                      u32 hint, u32 purpose) -> result<void> {
+    return core_.send_input_method_context_state(text, cursor, anchor, hint, purpose);
+}
+
 auto display_service::input_method_count() const noexcept -> usize {
     return core_.input_method_count();
 }

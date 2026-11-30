@@ -52,6 +52,8 @@ struct session_lock_event {
 using session_lock_callback = auto (*)(void* context, const session_lock_event& event) -> void;
 
 using text_input_activation_callback = auto (*)(void* context, object_id surface) -> void;
+using text_input_state_callback = auto (*)(void* context, std::string_view text, i32 cursor,
+                                           i32 anchor, u32 hint, u32 purpose) -> void;
 using input_method_text_callback = auto (*)(void* context, std::string_view text) -> void;
 using input_method_delete_callback = auto (*)(void* context, i32 before, u32 after) -> void;
 using input_method_key_callback = auto (*)(void* context, u32 time, u32 key, bool pressed) -> void;
@@ -1759,6 +1761,13 @@ class core_protocol {
     auto set_text_input_activation_callback(text_input_activation_callback callback,
                                             void* context) noexcept -> void;
 
+    auto set_text_input_state_callback(text_input_state_callback callback, void* context) noexcept
+        -> void;
+
+    [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,
+                                                       i32 anchor, u32 hint, u32 purpose)
+        -> result<void>;
+
     auto set_input_method_text_callbacks(input_method_text_callback commit,
                                          input_method_text_callback preedit,
                                          input_method_delete_callback deletion,
@@ -2147,6 +2156,8 @@ class core_protocol {
     void* commit_context_ = nullptr;
     session_lock_callback session_lock_callback_ = nullptr;
     text_input_activation_callback text_input_activation_callback_ = nullptr;
+    text_input_state_callback text_input_state_callback_ = nullptr;
+    void* text_input_state_context_ = nullptr;
     void* text_input_activation_context_ = nullptr;
     input_method_text_callback input_method_commit_callback_ = nullptr;
     input_method_text_callback input_method_preedit_callback_ = nullptr;

@@ -335,6 +335,13 @@ class display_service {
     auto set_text_input_activation_callback(text_input_activation_callback callback,
                                             void* context) noexcept -> void;
 
+    auto set_text_input_state_callback(text_input_state_callback callback, void* context) noexcept
+        -> void;
+
+    [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,
+                                                       i32 anchor, u32 hint, u32 purpose)
+        -> result<void>;
+
     auto set_input_method_text_callbacks(input_method_text_callback commit,
                                          input_method_text_callback preedit,
                                          input_method_delete_callback deletion,

@@ -132,6 +132,18 @@ auto on_text_input_activated(void* context, wayland::object_id surface) -> void 
     }
 }
 
+auto on_text_input_state(void* context, std::string_view text, pwm::i32 cursor, pwm::i32 anchor,
+                         pwm::u32 hint, pwm::u32 purpose) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        static_cast<void>(
+            other->display.send_input_method_context_state(text, cursor, anchor, hint, purpose));
+    }
+}
+
 auto on_ime_commit(void* context, std::string_view text) -> void {
     auto& session = *static_cast<client_session*>(context);
     for (const auto& other : session.server->clients) {
@@ -206,6 +218,7 @@ auto accept_client(server_state& server) -> void {
     session->display.advertise_core(1280, 720, 60);
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_text_input_activation_callback(on_text_input_activated, session.get());
+    session->display.set_text_input_state_callback(on_text_input_state, session.get());
     session->display.set_input_method_text_callbacks(on_ime_commit, on_ime_preedit, on_ime_delete,
                                                      session.get());
     session->display.set_input_method_key_callbacks(on_ime_key, on_ime_modifiers, session.get());
