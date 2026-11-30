@@ -215,6 +215,7 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
+- [x] tablet tool event delivery, gesture events, and idle-notify timing;
 - [x] color-management manager, surface, creator, description, and information objects;
 - [x] generated dispatch, scoped reflection, and a fast debug preset;
 - [x] image-capture-source, image-copy-capture, and explicit-synchronization objects;

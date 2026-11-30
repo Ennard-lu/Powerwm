@@ -166,6 +166,7 @@ struct compositor_state {
         pwm::f64 last_y = 0.0;
     };
     std::optional<interaction_state> interaction;
+    std::chrono::steady_clock::time_point last_input = std::chrono::steady_clock::now();
     std::optional<clipboard_source> clipboard;
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
@@ -968,6 +969,7 @@ auto on_input_event(void* context, event::poll_event) -> void {
         return;
     }
     while (auto input_event = state.input->next_event()) {
+        state.last_input = std::chrono::steady_clock::now();
         if (input_event->type == input::input_event_type::keyboard_key) {
             if (state.xkb_state_ != nullptr) {
                 const xkb_keycode_t keycode = static_cast<xkb_keycode_t>(input_event->key_code + 8);
@@ -1611,6 +1613,15 @@ auto on_timer(void* context, event::poll_event) -> void {
         if (enabled != state.session_enabled) {
             reset_after_session_change(state, enabled);
             std::println("seat enabled={}", enabled);
+        }
+    }
+
+    const auto idle_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now() - state.last_input)
+                             .count();
+    for (const auto& session : state.clients) {
+        if (!session->closed) {
+            static_cast<void>(session->display.update_idle(static_cast<pwm::u64>(idle_ms)));
         }
     }
 

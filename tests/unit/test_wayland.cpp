@@ -5002,6 +5002,189 @@ auto test_color_management() -> bool {
            info_tf == 1 && info_luminances == 1 && info_done == 1;
 }
 
+auto test_live_events() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-live.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 gestures_global = display.add_global("zwp_pointer_gestures_v1", 3);
+    const u32 tablet_global = display.add_global("zwp_tablet_manager_v2", 1);
+    const u32 idle_global = display.add_global("ext_idle_notifier_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(gestures_global, "zwp_pointer_gestures_v1", 3, 4);
+    bind_global(tablet_global, "zwp_tablet_manager_v2", 1, 5);
+    bind_global(idle_global, "ext_idle_notifier_v1", 1, 6);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 3));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_u32(50));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    for (const object_id id : {8U, 9U, 10U, 11U, 12U}) {
+        if (server.objects().find(id) == nullptr) {
+            return false;
+        }
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    object_id tool = 0;
+    object_id tablet = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 8 && header->opcode == 0) {
+            auto event = generated::zwp_tablet_seat_v2::event_tablet_added::decode(reader);
+            if (!event) {
+                return false;
+            }
+            tablet = std::get<0>(event->arguments);
+        } else if (header->object == 8 && header->opcode == 1) {
+            auto event = generated::zwp_tablet_seat_v2::event_tool_added::decode(reader);
+            if (!event) {
+                return false;
+            }
+            tool = std::get<0>(event->arguments);
+        }
+        offset += header->size;
+    }
+    if (tool == 0 || tablet == 0) {
+        return false;
+    }
+
+    const auto swipe = wayland::gesture_kind::swipe;
+    const auto pinch = wayland::gesture_kind::pinch;
+    const auto hold = wayland::gesture_kind::hold;
+    if (!display.send_gesture_begin(swipe, 1, 10, 7, 3) ||
+        !display.send_gesture_update(swipe, 20, 5.0, 6.0, 1.0, 0.0) ||
+        !display.send_gesture_end(swipe, 2, 30, false)) {
+        return false;
+    }
+    if (!display.send_gesture_begin(pinch, 3, 40, 7, 2) ||
+        !display.send_gesture_update(pinch, 50, 1.0, 2.0, 1.5, 0.25) ||
+        !display.send_gesture_end(pinch, 4, 60, true)) {
+        return false;
+    }
+    if (!display.send_gesture_begin(hold, 5, 70, 7, 4) ||
+        !display.send_gesture_end(hold, 6, 80, false)) {
+        return false;
+    }
+    if (!display.send_tablet_proximity_in(tool, 7, tablet, 7) ||
+        !display.send_tablet_down(tool, 8) || !display.send_tablet_motion(tool, 1.5, 2.5) ||
+        !display.send_tablet_pressure(tool, 100) ||
+        !display.send_tablet_button(tool, 9, 0x110, true) || !display.send_tablet_frame(tool, 40) ||
+        !display.send_tablet_up(tool) || !display.send_tablet_proximity_out(tool)) {
+        return false;
+    }
+    if (!display.update_idle(100) || !display.update_idle(0) || !server.flush()) {
+        return false;
+    }
+
+    std::vector<std::byte> events;
+    std::vector<pwm::handle_t> event_fds;
+    if (!drain_client(client, events, event_fds)) {
+        return false;
+    }
+    pwm::u32 swipe_events = 0;
+    pwm::u32 pinch_events = 0;
+    pwm::u32 hold_begin = 0;
+    pwm::u32 hold_end = 0;
+    pwm::u32 tablet_events = 0;
+    pwm::u32 idle_events = 0;
+    pwm::u32 resumed_events = 0;
+    offset = 0;
+    while (offset + sizeof(wayland::message_header) <= events.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{events}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 9) {
+            ++swipe_events;
+        } else if (header->object == 10) {
+            ++pinch_events;
+        } else if (header->object == 11 && header->opcode == 0) {
+            ++hold_begin;
+        } else if (header->object == 11 && header->opcode == 1) {
+            ++hold_end;
+        } else if (header->object == tool) {
+            ++tablet_events;
+        } else if (header->object == 12 && header->opcode == 0) {
+            ++idle_events;
+        } else if (header->object == 12 && header->opcode == 1) {
+            ++resumed_events;
+        }
+        offset += header->size;
+    }
+    return swipe_events == 3 && pinch_events == 3 && hold_begin == 1 && hold_end == 1 &&
+           tablet_events == 8 && idle_events == 1 && resumed_events == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -5232,6 +5415,10 @@ int main() {
     }
     if (!test_color_management()) {
         std::println(stderr, "color management test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_live_events()) {
+        std::println(stderr, "live events test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

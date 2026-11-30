@@ -792,6 +792,59 @@ auto display_service::color_icc_size(object_id creator) const -> std::optional<u
     return core_.color_icc_size(creator);
 }
 
+auto display_service::update_idle(u64 idle_ms) -> result<void> {
+    return core_.update_idle(idle_ms);
+}
+
+auto display_service::send_gesture_begin(gesture_kind kind, u32 serial, u32 time, object_id surface,
+                                         u32 fingers) -> result<void> {
+    return core_.send_gesture_begin(kind, serial, time, surface, fingers);
+}
+
+auto display_service::send_gesture_update(gesture_kind kind, u32 time, f64 dx, f64 dy, f64 scale,
+                                          f64 rotation) -> result<void> {
+    return core_.send_gesture_update(kind, time, dx, dy, scale, rotation);
+}
+
+auto display_service::send_gesture_end(gesture_kind kind, u32 serial, u32 time, bool cancelled)
+    -> result<void> {
+    return core_.send_gesture_end(kind, serial, time, cancelled);
+}
+
+auto display_service::send_tablet_proximity_in(object_id tool, u32 serial, object_id tablet,
+                                               object_id surface) -> result<void> {
+    return core_.send_tablet_proximity_in(tool, serial, tablet, surface);
+}
+
+auto display_service::send_tablet_proximity_out(object_id tool) -> result<void> {
+    return core_.send_tablet_proximity_out(tool);
+}
+
+auto display_service::send_tablet_down(object_id tool, u32 serial) -> result<void> {
+    return core_.send_tablet_down(tool, serial);
+}
+
+auto display_service::send_tablet_up(object_id tool) -> result<void> {
+    return core_.send_tablet_up(tool);
+}
+
+auto display_service::send_tablet_motion(object_id tool, f64 x, f64 y) -> result<void> {
+    return core_.send_tablet_motion(tool, x, y);
+}
+
+auto display_service::send_tablet_pressure(object_id tool, u32 pressure) -> result<void> {
+    return core_.send_tablet_pressure(tool, pressure);
+}
+
+auto display_service::send_tablet_button(object_id tool, u32 serial, u32 button, bool pressed)
+    -> result<void> {
+    return core_.send_tablet_button(tool, serial, button, pressed);
+}
+
+auto display_service::send_tablet_frame(object_id tool, u32 time) -> result<void> {
+    return core_.send_tablet_frame(tool, time);
+}
+
 auto display_service::explicit_acquire_fence(object_id surface) const -> std::optional<bool> {
     return core_.explicit_acquire_fence(surface);
 }

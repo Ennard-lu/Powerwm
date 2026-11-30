@@ -38,6 +38,12 @@ struct surface_commit_event {
 
 using surface_commit_callback = auto (*)(void* context, const surface_commit_event& event) -> void;
 
+enum class gesture_kind : u8 {
+    swipe = 0,
+    pinch = 1,
+    hold = 2,
+};
+
 struct pointer_warp_event {
     object_id surface = 0;
     object_id pointer = 0;
@@ -539,6 +545,7 @@ struct tearing_control_manager_object {
 struct gesture_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    u32 kind = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
@@ -559,6 +566,8 @@ struct gesture_manager_object {
 struct idle_notification_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    u32 timeout = 0;
+    bool idle = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
 };
@@ -1723,6 +1732,35 @@ class core_protocol {
     [[nodiscard]] auto color_description_ready(object_id description) const -> std::optional<bool>;
 
     [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
+
+    [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_begin(gesture_kind kind, u32 serial, u32 time,
+                                          object_id surface, u32 fingers) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_update(gesture_kind kind, u32 time, f64 dx, f64 dy, f64 scale,
+                                           f64 rotation) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_end(gesture_kind kind, u32 serial, u32 time, bool cancelled)
+        -> result<void>;
+
+    [[nodiscard]] auto send_tablet_proximity_in(object_id tool, u32 serial, object_id tablet,
+                                                object_id surface) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_proximity_out(object_id tool) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_down(object_id tool, u32 serial) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_up(object_id tool) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_motion(object_id tool, f64 x, f64 y) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_pressure(object_id tool, u32 pressure) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_button(object_id tool, u32 serial, u32 button, bool pressed)
+        -> result<void>;
+
+    [[nodiscard]] auto send_tablet_frame(object_id tool, u32 time) -> result<void>;
 
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 

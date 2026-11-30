@@ -325,6 +325,35 @@ class display_service {
 
     [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
 
+    [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_begin(gesture_kind kind, u32 serial, u32 time,
+                                          object_id surface, u32 fingers) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_update(gesture_kind kind, u32 time, f64 dx, f64 dy, f64 scale,
+                                           f64 rotation) -> result<void>;
+
+    [[nodiscard]] auto send_gesture_end(gesture_kind kind, u32 serial, u32 time, bool cancelled)
+        -> result<void>;
+
+    [[nodiscard]] auto send_tablet_proximity_in(object_id tool, u32 serial, object_id tablet,
+                                                object_id surface) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_proximity_out(object_id tool) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_down(object_id tool, u32 serial) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_up(object_id tool) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_motion(object_id tool, f64 x, f64 y) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_pressure(object_id tool, u32 pressure) -> result<void>;
+
+    [[nodiscard]] auto send_tablet_button(object_id tool, u32 serial, u32 button, bool pressed)
+        -> result<void>;
+
+    [[nodiscard]] auto send_tablet_frame(object_id tool, u32 time) -> result<void>;
+
     [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
 
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)

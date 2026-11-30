@@ -627,7 +627,7 @@ auto gesture_object::request_destroy() -> result<void> {
 auto gesture_manager_object::request_get_swipe_gesture(object_id gesture, object_id pointer)
     -> result<void> {
     static_cast<void>(pointer);
-    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture, 0});
     return add_object<gesture_object, generated::zwp_pointer_gesture_swipe_v1>(
         core->service().connection_ref().objects(), gesture, *object);
 }
@@ -635,7 +635,7 @@ auto gesture_manager_object::request_get_swipe_gesture(object_id gesture, object
 auto gesture_manager_object::request_get_pinch_gesture(object_id gesture, object_id pointer)
     -> result<void> {
     static_cast<void>(pointer);
-    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture, 1});
     return add_object<gesture_object, generated::zwp_pointer_gesture_pinch_v1>(
         core->service().connection_ref().objects(), gesture, *object);
 }
@@ -643,7 +643,7 @@ auto gesture_manager_object::request_get_pinch_gesture(object_id gesture, object
 auto gesture_manager_object::request_get_hold_gesture(object_id gesture, object_id pointer)
     -> result<void> {
     static_cast<void>(pointer);
-    auto* object = core->store(core->gestures_, gesture_object{core, gesture});
+    auto* object = core->store(core->gestures_, gesture_object{core, gesture, 2});
     return add_object<gesture_object, generated::zwp_pointer_gesture_hold_v1>(
         core->service().connection_ref().objects(), gesture, *object);
 }
@@ -662,10 +662,9 @@ auto idle_notifier_object::request_destroy() -> result<void> {
 
 auto idle_notifier_object::request_get_idle_notification(object_id notification, u32 timeout,
                                                          object_id seat) -> result<void> {
-    static_cast<void>(timeout);
     static_cast<void>(seat);
-    auto* object =
-        core->store(core->idle_notifications_, idle_notification_object{core, notification});
+    auto* object = core->store(core->idle_notifications_,
+                               idle_notification_object{core, notification, timeout});
     return add_object<idle_notification_object, generated::ext_idle_notification_v1>(
         core->service().connection_ref().objects(), notification, *object);
 }
@@ -4839,6 +4838,299 @@ auto core_protocol::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 na
         }
     }
     return {};
+}
+
+auto core_protocol::update_idle(u64 idle_ms) -> result<void> {
+    for (const auto& entry : idle_notifications_) {
+        const bool should_idle = idle_ms >= entry->timeout;
+        if (should_idle == entry->idle) {
+            continue;
+        }
+        entry->idle = should_idle;
+        protocol_writer writer;
+        result<void> encoded = std::unexpected(make_error(error_code::protocol, "idle encode"));
+        if (should_idle) {
+            generated::ext_idle_notification_v1::event_idled event{};
+            encoded = generated::ext_idle_notification_v1::event_idled::encode(writer, entry->id,
+                                                                                event);
+        } else {
+            generated::ext_idle_notification_v1::event_resumed event{};
+            encoded = generated::ext_idle_notification_v1::event_resumed::encode(writer, entry->id,
+                                                                                 event);
+        }
+        if (!encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
+}
+
+auto core_protocol::send_gesture_begin(gesture_kind kind, u32 serial, u32 time, object_id surface,
+                                       u32 fingers) -> result<void> {
+    for (const auto& entry : gestures_) {
+        if (entry->kind != static_cast<u32>(kind)) {
+            continue;
+        }
+        protocol_writer writer;
+        result<void> encoded = std::unexpected(make_error(error_code::protocol, "gesture"));
+        if (kind == gesture_kind::swipe) {
+            generated::zwp_pointer_gesture_swipe_v1::event_begin event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = surface;
+            std::get<3>(event.arguments) = fingers;
+            encoded = generated::zwp_pointer_gesture_swipe_v1::event_begin::encode(
+                writer, entry->id, event);
+        } else if (kind == gesture_kind::pinch) {
+            generated::zwp_pointer_gesture_pinch_v1::event_begin event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = surface;
+            std::get<3>(event.arguments) = fingers;
+            encoded = generated::zwp_pointer_gesture_pinch_v1::event_begin::encode(
+                writer, entry->id, event);
+        } else {
+            generated::zwp_pointer_gesture_hold_v1::event_begin event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = surface;
+            std::get<3>(event.arguments) = fingers;
+            encoded = generated::zwp_pointer_gesture_hold_v1::event_begin::encode(writer, entry->id,
+                                                                                  event);
+        }
+        if (!encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
+}
+
+auto core_protocol::send_gesture_update(gesture_kind kind, u32 time, f64 dx, f64 dy, f64 scale,
+                                        f64 rotation) -> result<void> {
+    for (const auto& entry : gestures_) {
+        if (entry->kind != static_cast<u32>(kind)) {
+            continue;
+        }
+        protocol_writer writer;
+        result<void> encoded = std::unexpected(make_error(error_code::protocol, "gesture"));
+        if (kind == gesture_kind::swipe) {
+            generated::zwp_pointer_gesture_swipe_v1::event_update event{};
+            std::get<0>(event.arguments) = time;
+            std::get<1>(event.arguments) = dx;
+            std::get<2>(event.arguments) = dy;
+            encoded = generated::zwp_pointer_gesture_swipe_v1::event_update::encode(
+                writer, entry->id, event);
+        } else if (kind == gesture_kind::pinch) {
+            generated::zwp_pointer_gesture_pinch_v1::event_update event{};
+            std::get<0>(event.arguments) = time;
+            std::get<1>(event.arguments) = dx;
+            std::get<2>(event.arguments) = dy;
+            std::get<3>(event.arguments) = scale;
+            std::get<4>(event.arguments) = rotation;
+            encoded = generated::zwp_pointer_gesture_pinch_v1::event_update::encode(
+                writer, entry->id, event);
+        } else {
+            continue;
+        }
+        if (!encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
+}
+
+auto core_protocol::send_gesture_end(gesture_kind kind, u32 serial, u32 time, bool cancelled)
+    -> result<void> {
+    for (const auto& entry : gestures_) {
+        if (entry->kind != static_cast<u32>(kind)) {
+            continue;
+        }
+        protocol_writer writer;
+        result<void> encoded = std::unexpected(make_error(error_code::protocol, "gesture"));
+        const i32 flag = cancelled ? 1 : 0;
+        if (kind == gesture_kind::swipe) {
+            generated::zwp_pointer_gesture_swipe_v1::event_end event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = flag;
+            encoded = generated::zwp_pointer_gesture_swipe_v1::event_end::encode(writer, entry->id,
+                                                                                 event);
+        } else if (kind == gesture_kind::pinch) {
+            generated::zwp_pointer_gesture_pinch_v1::event_end event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = flag;
+            encoded = generated::zwp_pointer_gesture_pinch_v1::event_end::encode(writer, entry->id,
+                                                                                 event);
+        } else {
+            generated::zwp_pointer_gesture_hold_v1::event_end event{};
+            std::get<0>(event.arguments) = serial;
+            std::get<1>(event.arguments) = time;
+            std::get<2>(event.arguments) = flag;
+            encoded =
+                generated::zwp_pointer_gesture_hold_v1::event_end::encode(writer, entry->id, event);
+        }
+        if (!encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    return {};
+}
+
+auto core_protocol::send_tablet_proximity_in(object_id tool, u32 serial, object_id tablet,
+                                             object_id surface) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_proximity_in event{};
+        std::get<0>(event.arguments) = serial;
+        std::get<1>(event.arguments) = tablet;
+        std::get<2>(event.arguments) = surface;
+        protocol_writer writer;
+        if (auto encoded =
+                generated::zwp_tablet_tool_v2::event_proximity_in::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_proximity_out(object_id tool) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_proximity_out event{};
+        protocol_writer writer;
+        if (auto encoded =
+                generated::zwp_tablet_tool_v2::event_proximity_out::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_down(object_id tool, u32 serial) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_down event{};
+        std::get<0>(event.arguments) = serial;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_tablet_tool_v2::event_down::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_up(object_id tool) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_up event{};
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_tablet_tool_v2::event_up::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_motion(object_id tool, f64 x, f64 y) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_motion event{};
+        std::get<0>(event.arguments) = x;
+        std::get<1>(event.arguments) = y;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_tablet_tool_v2::event_motion::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_pressure(object_id tool, u32 pressure) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_pressure event{};
+        std::get<0>(event.arguments) = pressure;
+        protocol_writer writer;
+        if (auto encoded =
+                generated::zwp_tablet_tool_v2::event_pressure::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_button(object_id tool, u32 serial, u32 button, bool pressed)
+    -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_button event{};
+        std::get<0>(event.arguments) = serial;
+        std::get<1>(event.arguments) = button;
+        std::get<2>(event.arguments) = pressed ? 1U : 0U;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_tablet_tool_v2::event_button::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
+}
+
+auto core_protocol::send_tablet_frame(object_id tool, u32 time) -> result<void> {
+    for (const auto& entry : tablet_tools_) {
+        if (entry->id != tool) {
+            continue;
+        }
+        generated::zwp_tablet_tool_v2::event_frame event{};
+        std::get<0>(event.arguments) = time;
+        protocol_writer writer;
+        if (auto encoded = generated::zwp_tablet_tool_v2::event_frame::encode(writer, tool, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return service_->queue_event(writer);
+    }
+    return std::unexpected(make_error(error_code::not_found, "tablet tool is unknown"));
 }
 
 auto core_protocol::set_pointer_warp_callback(pointer_warp_callback callback,
