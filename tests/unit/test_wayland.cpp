@@ -5788,6 +5788,85 @@ auto test_input_panel_surface() -> bool {
     return server.objects().find(3) != nullptr && server.objects().find(4) != nullptr;
 }
 
+auto test_layer_popup_assignment() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-layer-popup.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 xdg_global = display.add_global("xdg_wm_base", 1);
+    const u32 layer_global = display.add_global("zwlr_layer_shell_v1", 1);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(xdg_global, "xdg_wm_base", 1, 4);
+    bind_global(layer_global, "zwlr_layer_shell_v1", 1, 5);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 2));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.write_object(6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 2));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 0));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.write_object(6));
+    static_cast<void>(requests.write_object(0));
+    static_cast<void>(requests.write_u32(1));
+    static_cast<void>(requests.write_string("powerwm-test"));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 5));
+    static_cast<void>(requests.write_object(9));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(9) == nullptr || server.objects().find(10) == nullptr) {
+        return false;
+    }
+    return display.popup_parent(9) == 6;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -6034,6 +6113,10 @@ int main() {
     }
     if (!test_output_capture_callback()) {
         std::println(stderr, "output capture callback test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_layer_popup_assignment()) {
+        std::println(stderr, "layer popup assignment test failed");
         return EXIT_FAILURE;
     }
     if (!test_input_panel_surface()) {

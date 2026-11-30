@@ -382,8 +382,7 @@ auto layer_surface_object::request_set_keyboard_interactivity(u32 value) -> resu
 }
 
 auto layer_surface_object::request_get_popup(object_id popup) -> result<void> {
-    static_cast<void>(popup);
-    return {};
+    return core->service().assign_popup_parent(popup, surface);
 }
 
 auto layer_surface_object::request_ack_configure(u32 serial) -> result<void> {

@@ -242,7 +242,8 @@ libwayland.
 
 Known semantic gaps (not required for the protocol conformance above):
 
-- layer-shell popups (`zwp_layer_surface_v1.get_popup`) are not materialized;
+- layer-shell popups are associated with the layer surface, but popup geometry is not
+  recomputed relative to the layer surface;
 - input-method preedit styling/cursor metadata is not forwarded (only text and commit);
 - output capture needs a compositor callback; without one it falls back to a gradient.
 

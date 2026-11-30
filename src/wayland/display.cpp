@@ -753,6 +753,15 @@ auto display_service::toplevel_size_limits(object_id toplevel) const
     return xdg_.toplevel_size_limits(toplevel);
 }
 
+auto display_service::assign_popup_parent(object_id popup, object_id parent_surface)
+    -> result<void> {
+    return xdg_.assign_popup_parent(popup, parent_surface);
+}
+
+auto display_service::popup_parent(object_id popup) const -> std::optional<object_id> {
+    return xdg_.popup_parent(popup);
+}
+
 auto display_service::set_pointer_warp_callback(pointer_warp_callback callback,
                                                 void* context) noexcept -> void {
     core_.set_pointer_warp_callback(callback, context);

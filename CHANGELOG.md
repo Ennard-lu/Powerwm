@@ -146,6 +146,7 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Layer-shell `get_popup` now assigns the popup parent to the layer surface.
 - `wp_viewport.set_source` now crops the surface texture through per-node UV rects in the
   scene renderer, with a compositor callback and render coverage.
 - `wl_subsurface.place_above`/`place_below` now reorder sibling scene nodes while keeping

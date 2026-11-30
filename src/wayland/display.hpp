@@ -303,6 +303,11 @@ class display_service {
     [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
         -> std::optional<std::array<i32, 4>>;
 
+    [[nodiscard]] auto assign_popup_parent(object_id popup, object_id parent_surface)
+        -> result<void>;
+
+    [[nodiscard]] auto popup_parent(object_id popup) const -> std::optional<object_id>;
+
     auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
 
     auto set_bell_callback(bell_callback callback, void* context) noexcept -> void;

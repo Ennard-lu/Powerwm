@@ -503,6 +503,26 @@ auto xdg_shell_protocol::toplevel_bounds(object_id surface, u32 output_width,
     return std::nullopt;
 }
 
+auto xdg_shell_protocol::assign_popup_parent(object_id popup, object_id parent_surface)
+    -> result<void> {
+    for (const auto& entry : popups_) {
+        if (entry->id == popup) {
+            entry->parent = parent_surface;
+            return {};
+        }
+    }
+    return std::unexpected(make_error(error_code::not_found, "popup is unknown"));
+}
+
+auto xdg_shell_protocol::popup_parent(object_id popup) const -> std::optional<object_id> {
+    for (const auto& entry : popups_) {
+        if (entry->id == popup) {
+            return entry->parent;
+        }
+    }
+    return std::nullopt;
+}
+
 auto xdg_shell_protocol::toplevel_size_limits(object_id toplevel) const
     -> std::optional<std::array<i32, 4>> {
     for (const auto& entry : toplevels_) {

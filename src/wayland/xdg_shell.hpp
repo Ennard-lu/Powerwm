@@ -183,6 +183,11 @@ class xdg_shell_protocol {
     [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
         -> std::optional<std::array<i32, 4>>;
 
+    [[nodiscard]] auto assign_popup_parent(object_id popup, object_id parent_surface)
+        -> result<void>;
+
+    [[nodiscard]] auto popup_parent(object_id popup) const -> std::optional<object_id>;
+
     auto set_interaction_callback(toplevel_interaction_callback callback, void* context) noexcept
         -> void;
 
