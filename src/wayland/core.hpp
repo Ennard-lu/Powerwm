@@ -763,6 +763,7 @@ struct toplevel_capture_source_manager_object {
 struct capture_frame_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    object_id session = 0;
     object_id buffer = 0;
     i32 damage_x = 0;
     i32 damage_y = 0;
@@ -780,6 +781,8 @@ struct capture_session_object {
     object_id id = 0;
     object_id source = 0;
     u32 options = 0;
+    i32 width = 1280;
+    i32 height = 720;
 
     [[nodiscard]] auto request_create_frame(object_id frame) -> result<void>;
     [[nodiscard]] auto request_destroy() -> result<void>;
@@ -1694,6 +1697,9 @@ class core_protocol {
     [[nodiscard]] auto buffer(object_id id) noexcept -> buffer_object*;
 
     [[nodiscard]] auto buffer_pixels(object_id id) noexcept -> result<std::span<const std::byte>>;
+
+    [[nodiscard]] auto buffer_pixels_writable(object_id id) noexcept
+        -> result<std::span<std::byte>>;
 
     [[nodiscard]] auto cursor_shape(object_id device) const -> std::optional<u32>;
 

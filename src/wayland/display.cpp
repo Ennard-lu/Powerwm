@@ -684,6 +684,10 @@ auto display_service::buffer_pixels(object_id id) -> result<std::span<const std:
     return core_.buffer_pixels(id);
 }
 
+auto display_service::buffer_pixels_writable(object_id id) -> result<std::span<std::byte>> {
+    return core_.buffer_pixels_writable(id);
+}
+
 auto display_service::cursor_shape(object_id device) const -> std::optional<u32> {
     return core_.cursor_shape(device);
 }

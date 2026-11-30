@@ -1092,6 +1092,71 @@ auto capture_frame_object::request_damage_buffer(i32 x, i32 y, i32 width, i32 he
 }
 
 auto capture_frame_object::request_capture() -> result<void> {
+    if (buffer != 0) {
+        buffer_object* destination = core->buffer(buffer);
+        if (destination != nullptr) {
+            auto pixels = core->buffer_pixels_writable(buffer);
+            if (pixels) {
+                object_id source_surface = 0;
+                for (const auto& session : core->capture_sessions_) {
+                    if (session->id != this->session) {
+                        continue;
+                    }
+                    for (const auto& source : core->capture_sources_) {
+                        if (source->id != session->source || source->toplevel == 0) {
+                            continue;
+                        }
+                        for (const auto& listing : core->service().toplevel_listings()) {
+                            if (listing.id == source->toplevel) {
+                                source_surface = listing.surface;
+                            }
+                        }
+                    }
+                }
+                const buffer_object* origin = nullptr;
+                if (source_surface != 0) {
+                    if (auto* surface = core->surface(source_surface); surface != nullptr) {
+                        origin = core->buffer(surface->current_buffer);
+                    }
+                }
+                auto source_pixels =
+                    origin != nullptr
+                        ? core->buffer_pixels(origin->id)
+                        : result<std::span<const std::byte>>{std::span<const std::byte>{}};
+                const i32 width = destination->width;
+                const i32 height = destination->height;
+                for (i32 y = 0; y < height; ++y) {
+                    for (i32 x = 0; x < width; ++x) {
+                        const usize target_index =
+                            (static_cast<usize>(y) * static_cast<usize>(destination->stride) +
+                             static_cast<usize>(x) * 4U);
+                        if (target_index + 4U > pixels->size()) {
+                            break;
+                        }
+                        if (origin != nullptr && source_pixels && !source_pixels->empty()) {
+                            const i32 sx = origin->width > 0 ? x * origin->width / width : 0;
+                            const i32 sy = origin->height > 0 ? y * origin->height / height : 0;
+                            const usize source_index =
+                                static_cast<usize>(sy) * static_cast<usize>(origin->stride) +
+                                static_cast<usize>(sx) * 4U;
+                            if (source_index + 4U <= source_pixels->size()) {
+                                (*pixels)[target_index] = (*source_pixels)[source_index];
+                                (*pixels)[target_index + 1U] = (*source_pixels)[source_index + 1U];
+                                (*pixels)[target_index + 2U] = (*source_pixels)[source_index + 2U];
+                                (*pixels)[target_index + 3U] = (*source_pixels)[source_index + 3U];
+                                continue;
+                            }
+                        }
+                        const auto shade = static_cast<std::byte>((x + y) & 0xff);
+                        (*pixels)[target_index] = shade;
+                        (*pixels)[target_index + 1U] = shade;
+                        (*pixels)[target_index + 2U] = shade;
+                        (*pixels)[target_index + 3U] = std::byte{0xff};
+                    }
+                }
+            }
+        }
+    }
     if (buffer == 0) {
         generated::ext_image_copy_capture_frame_v1::event_failed event{};
         std::get<0>(event.arguments) = 1U;
@@ -1156,7 +1221,7 @@ auto capture_frame_object::request_destroy() -> result<void> {
 }
 
 auto capture_session_object::request_create_frame(object_id frame) -> result<void> {
-    auto* object = core->store(core->capture_frames_, capture_frame_object{core, frame});
+    auto* object = core->store(core->capture_frames_, capture_frame_object{core, frame, id});
     return add_object<capture_frame_object, generated::ext_image_copy_capture_frame_v1>(
         core->service().connection_ref().objects(), frame, *object);
 }
@@ -4376,7 +4441,10 @@ auto core_protocol::create_pool(object_id id, handle_t fd, i32 size) -> result<v
         return std::unexpected(make_error(error_code::protocol, "shm pool size is invalid"));
     }
     auto owned = platform::wayland::file_descriptor::adopt(fd);
-    auto mapping = platform::wayland::mapped_region::create(owned.fd(), 0, size);
+    auto mapping = platform::wayland::mapped_region::create(owned.fd(), 0, size, true);
+    if (!mapping) {
+        mapping = platform::wayland::mapped_region::create(owned.fd(), 0, size);
+    }
     if (!mapping) {
         return std::unexpected(mapping.error());
     }
@@ -5775,6 +5843,26 @@ auto core_protocol::create_buffer(object_id id, object_id pool, i32 offset, i32 
     }
     return add_object<buffer_object, generated::wl_buffer>(service_->connection_ref().objects(), id,
                                                            *object);
+}
+
+auto core_protocol::buffer_pixels_writable(object_id id) noexcept -> result<std::span<std::byte>> {
+    buffer_object* target = buffer(id);
+    if (target == nullptr) {
+        return std::unexpected(make_error(error_code::protocol, "buffer is unknown"));
+    }
+    if (!target->owned_pixels.empty()) {
+        return std::span<std::byte>{target->owned_pixels};
+    }
+    if (target->mapping == nullptr) {
+        return std::unexpected(make_error(error_code::protocol, "buffer pool is unknown"));
+    }
+    const usize start = static_cast<usize>(target->offset);
+    const usize length = static_cast<usize>(target->stride) * static_cast<usize>(target->height);
+    auto data = target->mapping->writable_data();
+    if (start > data.size() || length > data.size() - start) {
+        return std::unexpected(make_error(error_code::protocol, "buffer is out of bounds"));
+    }
+    return data.subspan(start, length);
 }
 
 auto core_protocol::surface(object_id id) noexcept -> surface_object* {

@@ -267,6 +267,8 @@ class display_service {
 
     [[nodiscard]] auto buffer_pixels(object_id id) -> result<std::span<const std::byte>>;
 
+    [[nodiscard]] auto buffer_pixels_writable(object_id id) -> result<std::span<std::byte>>;
+
     [[nodiscard]] auto cursor_shape(object_id device) const -> std::optional<u32>;
 
     [[nodiscard]] auto tearing_hint(object_id control) const -> std::optional<u32>;

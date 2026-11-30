@@ -5308,6 +5308,159 @@ auto test_keyboard_delivery() -> bool {
     return keys == 2 && pressed == 1 && released == 1;
 }
 
+auto test_image_capture_pixels() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-capture-pixels.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 shm_global = display.add_global("wl_shm", 1);
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 xdg_global = display.add_global("xdg_wm_base", 1);
+    const u32 source_global =
+        display.add_global("ext_foreign_toplevel_image_capture_source_manager_v1", 1);
+    const u32 capture_global = display.add_global("ext_image_copy_capture_manager_v1", 1);
+
+    auto source_file = transport::create_anonymous_file("powerwm-capture-source", 64);
+    auto target_file = transport::create_anonymous_file("powerwm-capture-target", 256);
+    if (!source_file || !target_file) {
+        return false;
+    }
+    auto source_map = transport::mapped_region::create(source_file->fd(), 0, 64, true);
+    auto target_map = transport::mapped_region::create(target_file->fd(), 0, 256, true);
+    if (!source_map || !target_map) {
+        return false;
+    }
+    for (pwm::usize index = 0; index < 64; index += 4) {
+        source_map->writable_data()[index] = std::byte{0x00};
+        source_map->writable_data()[index + 1] = std::byte{0x00};
+        source_map->writable_data()[index + 2] = std::byte{0xff};
+        source_map->writable_data()[index + 3] = std::byte{0xff};
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(shm_global, "wl_shm", 1, 3);
+    bind_global(compositor_global, "wl_compositor", 4, 4);
+    bind_global(xdg_global, "xdg_wm_base", 1, 5);
+    bind_global(source_global, "ext_foreign_toplevel_image_capture_source_manager_v1", 1, 6);
+    bind_global(capture_global, "ext_image_copy_capture_manager_v1", 1, 7);
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 2));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 1));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(11));
+    static_cast<void>(requests.write_fd(source_file->fd()));
+    static_cast<void>(requests.write_i32(64));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(11, 0));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(4));
+    static_cast<void>(requests.write_i32(4));
+    static_cast<void>(requests.write_i32(16));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 1));
+    static_cast<void>(requests.write_object(12));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 6));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 0));
+    static_cast<void>(requests.write_new_id(13));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 0));
+    static_cast<void>(requests.write_new_id(14));
+    static_cast<void>(requests.write_object(13));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(14, 0));
+    static_cast<void>(requests.write_new_id(15));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(16));
+    static_cast<void>(requests.write_fd(target_file->fd()));
+    static_cast<void>(requests.write_i32(256));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(16, 0));
+    static_cast<void>(requests.write_new_id(17));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(8));
+    static_cast<void>(requests.write_i32(8));
+    static_cast<void>(requests.write_i32(32));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(15, 1));
+    static_cast<void>(requests.write_object(17));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(15, 2));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(8));
+    static_cast<void>(requests.write_i32(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(15, 3));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(15) == nullptr || server.objects().find(17) == nullptr) {
+        return false;
+    }
+    const auto captured = display.buffer_pixels(17);
+    if (!captured || captured->size() != 256) {
+        return false;
+    }
+    for (pwm::usize index = 0; index < captured->size(); index += 4) {
+        if ((*captured)[index] != std::byte{0x00} || (*captured)[index + 1] != std::byte{0x00} ||
+            (*captured)[index + 2] != std::byte{0xff} ||
+            (*captured)[index + 3] != std::byte{0xff}) {
+            return false;
+        }
+    }
+    return true;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -5546,6 +5699,10 @@ int main() {
     }
     if (!test_keyboard_delivery()) {
         std::println(stderr, "keyboard delivery test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_image_capture_pixels()) {
+        std::println(stderr, "image capture pixel test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {
