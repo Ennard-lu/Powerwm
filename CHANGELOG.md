@@ -146,6 +146,12 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Build speed: protocol requests dispatch through generated switch statements instead of
+  reflection, `-freflection` is scoped to DRM sources/tools, and a `dev-fast` preset omits
+  debug info. Rebuilding after a `core.hpp` change dropped from over 13 minutes to about
+  three minutes.
+- Added image capture sources, copy-capture sessions/frames/cursor sessions with buffer
+  and done events, and linux-explicit-synchronization acquire fences and buffer releases.
 - Added `ext_data_control_manager_v1` clipboard sources/devices/offers feeding the
   existing selection broker, `zwp_fullscreen_shell_v1` presentation and mode feedback,
   `zwp_xwayland_keyboard_grab_manager_v1` grabs, and `wp_linux_drm_syncobj_manager_v1`

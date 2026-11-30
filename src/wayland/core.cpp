@@ -7,13 +7,16 @@
 #include <alpha_modifier_bindings.hpp>
 #include <atomic>
 #include <background_effect_bindings.hpp>
+#include <capture_source_bindings.hpp>
 #include <chrono>
 #include <color_representation_bindings.hpp>
 #include <commit_timing_bindings.hpp>
 #include <content_type_bindings.hpp>
+#include <copy_capture_bindings.hpp>
 #include <cstring>
 #include <cursor_shape_bindings.hpp>
 #include <data_control_bindings.hpp>
+#include <explicit_sync_bindings.hpp>
 #include <fifo_bindings.hpp>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
@@ -439,6 +442,79 @@ auto input_method_context_object::request_preedit_string(u32 serial, std::string
     return core->send_text_input_preedit(text);
 }
 
+auto input_method_context_object::request_preedit_styling(u32 index, u32 length, u32 style)
+    -> result<void> {
+    static_cast<void>(index);
+    static_cast<void>(length);
+    static_cast<void>(style);
+    return {};
+}
+
+auto input_method_context_object::request_preedit_cursor(i32 index) -> result<void> {
+    static_cast<void>(index);
+    return {};
+}
+
+auto input_method_context_object::request_cursor_position(i32 x, i32 y) -> result<void> {
+    static_cast<void>(x);
+    static_cast<void>(y);
+    return {};
+}
+
+auto input_method_context_object::request_modifiers_map(std::span<const std::byte> map)
+    -> result<void> {
+    static_cast<void>(map);
+    return {};
+}
+
+auto input_method_context_object::request_keysym(u32 serial, u32 time, u32 sym, u32 state,
+                                                 u32 modifiers) -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(time);
+    static_cast<void>(sym);
+    static_cast<void>(state);
+    static_cast<void>(modifiers);
+    return {};
+}
+
+auto input_method_context_object::request_grab_keyboard(object_id keyboard) -> result<void> {
+    static_cast<void>(keyboard);
+    return {};
+}
+
+auto input_method_context_object::request_key(u32 serial, u32 time, u32 key, u32 state)
+    -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(time);
+    static_cast<void>(key);
+    static_cast<void>(state);
+    return {};
+}
+
+auto input_method_context_object::request_modifiers(u32 serial, u32 depressed, u32 latched,
+                                                    u32 locked, u32 group) -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(depressed);
+    static_cast<void>(latched);
+    static_cast<void>(locked);
+    static_cast<void>(group);
+    return {};
+}
+
+auto input_method_context_object::request_language(u32 serial, std::string_view language)
+    -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(language);
+    return {};
+}
+
+auto input_method_context_object::request_text_direction(u32 serial, u32 direction)
+    -> result<void> {
+    static_cast<void>(serial);
+    static_cast<void>(direction);
+    return {};
+}
+
 auto input_method_context_object::request_delete_surrounding_text(i32 before, u32 after)
     -> result<void> {
     return core->send_text_input_delete(before, after);
@@ -667,6 +743,268 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         return std::unexpected(encoded.error());
     }
     return core->service().queue_event(writer);
+}
+
+auto capture_source_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto output_capture_source_manager_object::request_create_source(object_id source, object_id output)
+    -> result<void> {
+    auto* object = core->store(core->capture_sources_, capture_source_object{core, source, output});
+    return add_object<capture_source_object, generated::ext_image_capture_source_v1>(
+        core->service().connection_ref().objects(), source, *object);
+}
+
+auto output_capture_source_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto toplevel_capture_source_manager_object::request_create_source(object_id source,
+                                                                   object_id toplevel)
+    -> result<void> {
+    auto* object =
+        core->store(core->capture_sources_, capture_source_object{core, source, 0, toplevel});
+    return add_object<capture_source_object, generated::ext_image_capture_source_v1>(
+        core->service().connection_ref().objects(), source, *object);
+}
+
+auto toplevel_capture_source_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto capture_frame_object::request_attach_buffer(object_id value) -> result<void> {
+    buffer = value;
+    return {};
+}
+
+auto capture_frame_object::request_damage_buffer(i32 x, i32 y, i32 width, i32 height)
+    -> result<void> {
+    damage_x = x;
+    damage_y = y;
+    damage_width = width;
+    damage_height = height;
+    return {};
+}
+
+auto capture_frame_object::request_capture() -> result<void> {
+    if (buffer == 0) {
+        generated::ext_image_copy_capture_frame_v1::event_failed event{};
+        std::get<0>(event.arguments) = 1U;
+        protocol_writer writer;
+        if (auto encoded =
+                generated::ext_image_copy_capture_frame_v1::event_failed::encode(writer, id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        return core->service().queue_event(writer);
+    }
+    generated::ext_image_copy_capture_frame_v1::event_transform transform{};
+    std::get<0>(transform.arguments) = 0U;
+    protocol_writer transform_writer;
+    if (auto encoded = generated::ext_image_copy_capture_frame_v1::event_transform::encode(
+            transform_writer, id, transform);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(transform_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_frame_v1::event_damage damage{};
+    std::get<0>(damage.arguments) = damage_x;
+    std::get<1>(damage.arguments) = damage_y;
+    std::get<2>(damage.arguments) = damage_width;
+    std::get<3>(damage.arguments) = damage_height;
+    protocol_writer damage_writer;
+    if (auto encoded = generated::ext_image_copy_capture_frame_v1::event_damage::encode(
+            damage_writer, id, damage);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(damage_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_frame_v1::event_presentation_time time{};
+    std::get<0>(time.arguments) = 0U;
+    std::get<1>(time.arguments) = 0U;
+    std::get<2>(time.arguments) = 0U;
+    protocol_writer time_writer;
+    if (auto encoded = generated::ext_image_copy_capture_frame_v1::event_presentation_time::encode(
+            time_writer, id, time);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(time_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_frame_v1::event_ready ready{};
+    protocol_writer ready_writer;
+    if (auto encoded = generated::ext_image_copy_capture_frame_v1::event_ready::encode(ready_writer,
+                                                                                       id, ready);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(ready_writer);
+}
+
+auto capture_frame_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto capture_session_object::request_create_frame(object_id frame) -> result<void> {
+    auto* object = core->store(core->capture_frames_, capture_frame_object{core, frame});
+    return add_object<capture_frame_object, generated::ext_image_copy_capture_frame_v1>(
+        core->service().connection_ref().objects(), frame, *object);
+}
+
+auto capture_session_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto capture_cursor_session_object::request_get_capture_session(object_id session) -> result<void> {
+    auto* object =
+        core->store(core->capture_sessions_, capture_session_object{core, session, source});
+    if (auto added =
+            add_object<capture_session_object, generated::ext_image_copy_capture_session_v1>(
+                core->service().connection_ref().objects(), session, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::ext_image_copy_capture_cursor_session_v1::event_enter enter{};
+    protocol_writer enter_writer;
+    if (auto encoded = generated::ext_image_copy_capture_cursor_session_v1::event_enter::encode(
+            enter_writer, id, enter);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(enter_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_cursor_session_v1::event_position position{};
+    std::get<0>(position.arguments) = 0;
+    std::get<1>(position.arguments) = 0;
+    protocol_writer position_writer;
+    if (auto encoded = generated::ext_image_copy_capture_cursor_session_v1::event_position::encode(
+            position_writer, id, position);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(position_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_cursor_session_v1::event_hotspot hotspot{};
+    std::get<0>(hotspot.arguments) = 0;
+    std::get<1>(hotspot.arguments) = 0;
+    protocol_writer hotspot_writer;
+    if (auto encoded = generated::ext_image_copy_capture_cursor_session_v1::event_hotspot::encode(
+            hotspot_writer, id, hotspot);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(hotspot_writer);
+}
+
+auto capture_cursor_session_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto capture_manager_object::request_create_session(object_id session, object_id source,
+                                                    u32 options) -> result<void> {
+    auto* object = core->store(core->capture_sessions_,
+                               capture_session_object{core, session, source, options});
+    if (auto added =
+            add_object<capture_session_object, generated::ext_image_copy_capture_session_v1>(
+                core->service().connection_ref().objects(), session, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::ext_image_copy_capture_session_v1::event_buffer_size size{};
+    std::get<0>(size.arguments) = 1280U;
+    std::get<1>(size.arguments) = 720U;
+    protocol_writer size_writer;
+    if (auto encoded = generated::ext_image_copy_capture_session_v1::event_buffer_size::encode(
+            size_writer, session, size);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(size_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_session_v1::event_shm_format format{};
+    std::get<0>(format.arguments) = 0U;
+    protocol_writer format_writer;
+    if (auto encoded = generated::ext_image_copy_capture_session_v1::event_shm_format::encode(
+            format_writer, session, format);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = core->service().queue_event(format_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::ext_image_copy_capture_session_v1::event_done done{};
+    protocol_writer done_writer;
+    if (auto encoded = generated::ext_image_copy_capture_session_v1::event_done::encode(
+            done_writer, session, done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(done_writer);
+}
+
+auto capture_manager_object::request_create_pointer_cursor_session(object_id cursor_session,
+                                                                   object_id source,
+                                                                   object_id pointer)
+    -> result<void> {
+    auto* object =
+        core->store(core->capture_cursor_sessions_,
+                    capture_cursor_session_object{core, cursor_session, source, pointer});
+    return add_object<capture_cursor_session_object,
+                      generated::ext_image_copy_capture_cursor_session_v1>(
+        core->service().connection_ref().objects(), cursor_session, *object);
+}
+
+auto capture_manager_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto surface_synchronization_object::request_set_acquire_fence(handle_t fd) -> result<void> {
+    acquire_fence = platform::wayland::file_descriptor::adopt(fd);
+    return {};
+}
+
+auto surface_synchronization_object::request_get_release(object_id release) -> result<void> {
+    auto* object = core->store(core->buffer_releases_, buffer_release_object{core, release});
+    if (auto added = add_object<buffer_release_object, generated::zwp_linux_buffer_release_v1>(
+            core->service().connection_ref().objects(), release, *object, true);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    generated::zwp_linux_buffer_release_v1::event_immediate_release event{};
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_linux_buffer_release_v1::event_immediate_release::encode(
+            writer, release, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto surface_synchronization_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
+}
+
+auto explicit_synchronization_object::request_get_synchronization(object_id synchronization,
+                                                                  object_id surface)
+    -> result<void> {
+    auto* object = core->store(core->surface_synchronizations_,
+                               surface_synchronization_object{core, synchronization, surface});
+    return add_object<surface_synchronization_object,
+                      generated::zwp_linux_surface_synchronization_v1>(
+        core->service().connection_ref().objects(), synchronization, *object);
+}
+
+auto explicit_synchronization_object::request_destroy() -> result<void> {
+    return core->service().destroy_object(id);
 }
 
 auto data_control_source_object::request_offer(std::string_view mime) -> result<void> {
@@ -3026,6 +3364,31 @@ auto core_protocol::bind_global(std::string_view interface, object_id id, u32 ve
         return add_object<input_panel_manager_object, generated::zwp_input_panel_v1>(
             service_->connection_ref().objects(), id, *object);
     }
+    if (interface == generated::ext_output_image_capture_source_manager_v1::name) {
+        auto* object =
+            store(capture_source_managers_, output_capture_source_manager_object{this, id});
+        return add_object<output_capture_source_manager_object,
+                          generated::ext_output_image_capture_source_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_foreign_toplevel_image_capture_source_manager_v1::name) {
+        auto* object = store(toplevel_capture_source_managers_,
+                             toplevel_capture_source_manager_object{this, id});
+        return add_object<toplevel_capture_source_manager_object,
+                          generated::ext_foreign_toplevel_image_capture_source_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::ext_image_copy_capture_manager_v1::name) {
+        auto* object = store(capture_managers_, capture_manager_object{this, id});
+        return add_object<capture_manager_object, generated::ext_image_copy_capture_manager_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
+    if (interface == generated::zwp_linux_explicit_synchronization_v1::name) {
+        auto* object = store(explicit_synchronizations_, explicit_synchronization_object{this, id});
+        return add_object<explicit_synchronization_object,
+                          generated::zwp_linux_explicit_synchronization_v1>(
+            service_->connection_ref().objects(), id, *object);
+    }
     if (interface == generated::ext_data_control_manager_v1::name) {
         auto* object = store(data_control_managers_, data_control_manager_object{this, id});
         return add_object<data_control_manager_object, generated::ext_data_control_manager_v1>(
@@ -3721,6 +4084,16 @@ auto core_protocol::discard_object(object_id id) noexcept -> void {
     static_cast<void>(discard_entry(syncobj_managers_, id));
     static_cast<void>(discard_entry(syncobj_timelines_, id));
     static_cast<void>(discard_entry(syncobj_surfaces_, id));
+    static_cast<void>(discard_entry(capture_source_managers_, id));
+    static_cast<void>(discard_entry(toplevel_capture_source_managers_, id));
+    static_cast<void>(discard_entry(capture_sources_, id));
+    static_cast<void>(discard_entry(capture_managers_, id));
+    static_cast<void>(discard_entry(capture_sessions_, id));
+    static_cast<void>(discard_entry(capture_cursor_sessions_, id));
+    static_cast<void>(discard_entry(capture_frames_, id));
+    static_cast<void>(discard_entry(explicit_synchronizations_, id));
+    static_cast<void>(discard_entry(surface_synchronizations_, id));
+    static_cast<void>(discard_entry(buffer_releases_, id));
     static_cast<void>(discard_entry(idle_notifiers_, id));
     static_cast<void>(discard_entry(idle_notifications_, id));
     static_cast<void>(discard_entry(session_lock_managers_, id));
@@ -3943,6 +4316,28 @@ auto core_protocol::broadcast_data_control_selection(data_control_device_object&
         return {};
     }
     return service_->notify_data_source(source->id, 0);
+}
+
+auto core_protocol::capture_source(object_id source) const -> std::optional<object_id> {
+    for (const auto& entry : capture_sources_) {
+        if (entry->id != source) {
+            continue;
+        }
+        if (entry->output != 0) {
+            return entry->output;
+        }
+        return entry->toplevel;
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::explicit_acquire_fence(object_id surface) const -> std::optional<bool> {
+    for (const auto& entry : surface_synchronizations_) {
+        if (entry->surface == surface) {
+            return entry->acquire_fence.valid();
+        }
+    }
+    return std::nullopt;
 }
 
 auto core_protocol::data_control_selection(object_id device) const -> std::optional<object_id> {

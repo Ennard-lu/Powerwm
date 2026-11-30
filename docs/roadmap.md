@@ -215,6 +215,8 @@ libwayland.
   protocol objects with lock/confinement handling;
 - [x] xdg_toplevel maximize/fullscreen/minimize state, configure states, and scene resize;
 - [x] `zxdg_exporter_v1`/`zxdg_importer_v1` cross-client handles with destroyed events;
+- [x] generated dispatch, scoped reflection, and a fast debug preset;
+- [x] image-capture-source, image-copy-capture, and explicit-synchronization objects;
 - [x] data-control, fullscreen-shell, xwayland-keyboard-grab, and drm-syncobj objects;
 - [x] security-context and drm-lease objects with fd lifecycle;
 - [x] color-representation, toplevel-tag, xwayland-shell, and input-timestamps objects;

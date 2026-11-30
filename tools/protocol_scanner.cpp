@@ -306,6 +306,32 @@ auto write_interface_header(std::ofstream& output, const wayland::protocol_inter
         output << message_struct_name("event", interface.events[index].name);
     }
     output << ">;\n";
+
+    output << "    template <typename Implementation>\n";
+    output << "    static auto dispatch(Implementation& implementation, u16 opcode,\n";
+    output << "                         protocol_reader& reader) -> result<void> {\n";
+    output << "        switch (opcode) {\n";
+    for (pwm::u32 index = 0; index < interface.requests.size(); ++index) {
+        const auto& request = interface.requests[index];
+        const std::string message = message_struct_name("request", request.name);
+        output << "        case " << index << ": {\n";
+        output << "            auto message = " << message << "::decode(reader);\n";
+        output << "            if (!message) {\n";
+        output << "                return std::unexpected(message.error());\n";
+        output << "            }\n";
+        output << "            return std::apply(\n";
+        output << "                [&implementation](auto&&... arguments) -> result<void> {\n";
+        output << "                    return implementation.request_" << request.name
+               << "(std::forward<decltype(arguments)>(arguments)...);\n";
+        output << "                },\n";
+        output << "                std::move(message->arguments));\n";
+        output << "        }\n";
+    }
+    output << "        default:\n";
+    output << "            return std::unexpected(make_error(error_code::protocol, "
+              "\"request opcode is out of range\"));\n";
+    output << "        }\n";
+    output << "    }\n";
     output << "};\n\n";
 }
 
@@ -325,7 +351,8 @@ auto write_header(std::ofstream& output, const wayland::protocol& protocol) -> v
     output << "#include <array>\n";
     output << "#include <span>\n";
     output << "#include <string_view>\n";
-    output << "#include <tuple>\n\n";
+    output << "#include <tuple>\n";
+    output << "#include <utility>\n\n";
     output << "#include <base/result.hpp>\n";
     output << "#include <base/types.hpp>\n";
     output << "#include <wayland/wire.hpp>\n\n";

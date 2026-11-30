@@ -449,6 +449,18 @@ struct input_method_context_object {
     [[nodiscard]] auto request_commit_string(u32 serial, std::string_view text) -> result<void>;
     [[nodiscard]] auto request_preedit_string(u32 serial, std::string_view text,
                                               std::string_view commit) -> result<void>;
+    [[nodiscard]] auto request_preedit_styling(u32 index, u32 length, u32 style) -> result<void>;
+    [[nodiscard]] auto request_preedit_cursor(i32 index) -> result<void>;
+    [[nodiscard]] auto request_cursor_position(i32 x, i32 y) -> result<void>;
+    [[nodiscard]] auto request_modifiers_map(std::span<const std::byte> map) -> result<void>;
+    [[nodiscard]] auto request_keysym(u32 serial, u32 time, u32 sym, u32 state, u32 modifiers)
+        -> result<void>;
+    [[nodiscard]] auto request_grab_keyboard(object_id keyboard) -> result<void>;
+    [[nodiscard]] auto request_key(u32 serial, u32 time, u32 key, u32 state) -> result<void>;
+    [[nodiscard]] auto request_modifiers(u32 serial, u32 depressed, u32 latched, u32 locked,
+                                         u32 group) -> result<void>;
+    [[nodiscard]] auto request_language(u32 serial, std::string_view language) -> result<void>;
+    [[nodiscard]] auto request_text_direction(u32 serial, u32 direction) -> result<void>;
     [[nodiscard]] auto request_delete_surrounding_text(i32 before, u32 after) -> result<void>;
 };
 
@@ -586,6 +598,103 @@ struct session_lock_manager_object {
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_lock(object_id lock) -> result<void>;
+};
+
+struct capture_source_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id output = 0;
+    object_id toplevel = 0;
+
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct output_capture_source_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_create_source(object_id source, object_id output) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct toplevel_capture_source_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_create_source(object_id source, object_id toplevel) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct capture_frame_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id buffer = 0;
+    i32 damage_x = 0;
+    i32 damage_y = 0;
+    i32 damage_width = 0;
+    i32 damage_height = 0;
+
+    [[nodiscard]] auto request_attach_buffer(object_id buffer) -> result<void>;
+    [[nodiscard]] auto request_damage_buffer(i32 x, i32 y, i32 width, i32 height) -> result<void>;
+    [[nodiscard]] auto request_capture() -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct capture_session_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id source = 0;
+    u32 options = 0;
+
+    [[nodiscard]] auto request_create_frame(object_id frame) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct capture_cursor_session_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id source = 0;
+    object_id pointer = 0;
+
+    [[nodiscard]] auto request_get_capture_session(object_id session) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct capture_manager_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_create_session(object_id session, object_id source, u32 options)
+        -> result<void>;
+    [[nodiscard]] auto request_create_pointer_cursor_session(object_id cursor_session,
+                                                             object_id source, object_id pointer)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct buffer_release_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+};
+
+struct surface_synchronization_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+    object_id surface = 0;
+    platform::wayland::file_descriptor acquire_fence;
+
+    [[nodiscard]] auto request_set_acquire_fence(handle_t fd) -> result<void>;
+    [[nodiscard]] auto request_get_release(object_id release) -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
+};
+
+struct explicit_synchronization_object {
+    core_protocol* core = nullptr;
+    object_id id = 0;
+
+    [[nodiscard]] auto request_get_synchronization(object_id synchronization, object_id surface)
+        -> result<void>;
+    [[nodiscard]] auto request_destroy() -> result<void>;
 };
 
 struct data_control_source_object {
@@ -1499,6 +1608,10 @@ class core_protocol {
     [[nodiscard]] auto syncobj_release(object_id surface) const
         -> std::optional<std::pair<object_id, u64>>;
 
+    [[nodiscard]] auto capture_source(object_id source) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 
@@ -1597,6 +1710,14 @@ class core_protocol {
     friend struct color_representation_manager_object;
     friend struct security_context_manager_object;
     friend struct data_control_manager_object;
+    friend struct output_capture_source_manager_object;
+    friend struct toplevel_capture_source_manager_object;
+    friend struct capture_manager_object;
+    friend struct capture_session_object;
+    friend struct capture_cursor_session_object;
+    friend struct surface_synchronization_object;
+    friend struct capture_frame_object;
+    friend struct explicit_synchronization_object;
     friend struct data_control_device_object;
     friend struct data_control_offer_object;
     friend struct fullscreen_shell_object;
@@ -1785,6 +1906,17 @@ class core_protocol {
     std::vector<std::unique_ptr<syncobj_manager_object>> syncobj_managers_;
     std::vector<std::unique_ptr<syncobj_timeline_object>> syncobj_timelines_;
     std::vector<std::unique_ptr<syncobj_surface_object>> syncobj_surfaces_;
+    std::vector<std::unique_ptr<output_capture_source_manager_object>> capture_source_managers_;
+    std::vector<std::unique_ptr<toplevel_capture_source_manager_object>>
+        toplevel_capture_source_managers_;
+    std::vector<std::unique_ptr<capture_source_object>> capture_sources_;
+    std::vector<std::unique_ptr<capture_manager_object>> capture_managers_;
+    std::vector<std::unique_ptr<capture_session_object>> capture_sessions_;
+    std::vector<std::unique_ptr<capture_cursor_session_object>> capture_cursor_sessions_;
+    std::vector<std::unique_ptr<capture_frame_object>> capture_frames_;
+    std::vector<std::unique_ptr<explicit_synchronization_object>> explicit_synchronizations_;
+    std::vector<std::unique_ptr<surface_synchronization_object>> surface_synchronizations_;
+    std::vector<std::unique_ptr<buffer_release_object>> buffer_releases_;
     std::vector<std::unique_ptr<text_input_manager_object>> text_input_managers_;
     std::vector<std::unique_ptr<text_input_object>> text_inputs_;
     std::vector<std::unique_ptr<input_method_object>> input_methods_;

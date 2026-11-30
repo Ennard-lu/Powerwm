@@ -5,7 +5,6 @@
 #include <platform/wayland/mapped_region.hpp>
 #include <platform/wayland/socket.hpp>
 #include <wayland/connection.hpp>
-#include <wayland/dispatch.hpp>
 #include <wayland/display.hpp>
 #include <wayland/object_table.hpp>
 #include <wayland/protocol.hpp>
@@ -14,11 +13,14 @@
 
 #include <array>
 #include <background_effect_bindings.hpp>
+#include <capture_source_bindings.hpp>
 #include <chrono>
 #include <color_representation_bindings.hpp>
+#include <copy_capture_bindings.hpp>
 #include <cstdlib>
 #include <cursor_shape_bindings.hpp>
 #include <data_control_bindings.hpp>
+#include <explicit_sync_bindings.hpp>
 #include <filesystem>
 #include <foreign_toplevel_list_bindings.hpp>
 #include <fractional_scale_bindings.hpp>
@@ -91,18 +93,25 @@ struct display_implementation {
     }
 };
 
-struct partial_display_implementation {
-    auto request_sync(u32) -> void {
-    }
-};
-
 struct wm_base_implementation {
     object_id surface_id = 0;
     object_id xdg_surface_id = 0;
 
+    auto request_destroy() -> pwm::result<void> {
+        return {};
+    }
+
+    auto request_create_positioner(object_id) -> pwm::result<void> {
+        return {};
+    }
+
     auto request_get_xdg_surface(object_id id, object_id surface) -> pwm::result<void> {
         xdg_surface_id = id;
         surface_id = surface;
+        return {};
+    }
+
+    auto request_pong(u32) -> pwm::result<void> {
         return {};
     }
 };
@@ -188,13 +197,12 @@ auto make_request(object_id object, u16 opcode, u32 argument) -> wayland::protoc
     return writer;
 }
 
-auto test_reflection_dispatch() -> bool {
+auto test_generated_dispatch() -> bool {
     auto writer = make_request(1, 0, 42);
     wayland::protocol_reader sync_reader{writer.bytes().subspan(sizeof(wayland::message_header)),
                                          std::span<const pwm::handle_t>{}};
     display_implementation implementation;
-    auto dispatched = wayland::dispatch_request<display_implementation, generated::wl_display>(
-        implementation, 0, sync_reader);
+    auto dispatched = generated::wl_display::dispatch(implementation, 0, sync_reader);
     if (!dispatched || implementation.sync_callback != 42) {
         return false;
     }
@@ -203,21 +211,17 @@ auto test_reflection_dispatch() -> bool {
     wayland::protocol_reader registry_reader{
         registry_writer.bytes().subspan(sizeof(wayland::message_header)),
         std::span<const pwm::handle_t>{}};
-    auto registry_dispatched =
-        wayland::dispatch_request<display_implementation, generated::wl_display>(implementation, 1,
-                                                                                 registry_reader);
+    auto registry_dispatched = generated::wl_display::dispatch(implementation, 1, registry_reader);
     if (!registry_dispatched || implementation.registry_id != 77) {
         return false;
     }
 
-    auto partial_writer = make_request(1, 1, 88);
-    wayland::protocol_reader partial_reader{
-        partial_writer.bytes().subspan(sizeof(wayland::message_header)),
+    auto invalid_writer = make_request(1, 9, 88);
+    wayland::protocol_reader invalid_reader{
+        invalid_writer.bytes().subspan(sizeof(wayland::message_header)),
         std::span<const pwm::handle_t>{}};
-    partial_display_implementation partial;
-    auto missing = wayland::dispatch_request<partial_display_implementation, generated::wl_display>(
-        partial, 1, partial_reader);
-    return !missing && missing.error().code == pwm::error_code::unsupported;
+    auto invalid = generated::wl_display::dispatch(implementation, 9, invalid_reader);
+    return !invalid && invalid.error().code == pwm::error_code::protocol;
 }
 
 auto test_xdg_shell_dispatch() -> bool {
@@ -230,8 +234,7 @@ auto test_xdg_shell_dispatch() -> bool {
     wayland::protocol_reader reader{writer.bytes().subspan(sizeof(wayland::message_header)),
                                     std::span<const pwm::handle_t>{}};
     wm_base_implementation implementation;
-    auto dispatched = wayland::dispatch_request<wm_base_implementation, generated::xdg_wm_base>(
-        implementation, 2, reader);
+    auto dispatched = generated::xdg_wm_base::dispatch(implementation, 2, reader);
     return dispatched && implementation.xdg_surface_id == 51 && implementation.surface_id == 52;
 }
 
@@ -4709,6 +4712,142 @@ auto test_grab_sync_fullscreen() -> bool {
     return capability == 1 && mode_successful == 1;
 }
 
+auto test_capture_and_explicit_sync() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-capture.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 source_global = display.add_global("ext_output_image_capture_source_manager_v1", 1);
+    const u32 capture_global = display.add_global("ext_image_copy_capture_manager_v1", 1);
+    const u32 explicit_global = display.add_global("zwp_linux_explicit_synchronization_v1", 1);
+
+    auto pipe_result = transport::create_pipe();
+    if (!pipe_result) {
+        return false;
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(source_global, "ext_output_image_capture_source_manager_v1", 1, 4);
+    bind_global(capture_global, "ext_image_copy_capture_manager_v1", 1, 5);
+    bind_global(explicit_global, "zwp_linux_explicit_synchronization_v1", 1, 6);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.write_object(14));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 0));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_object(8));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 0));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 1));
+    static_cast<void>(requests.write_object(11));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 2));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(64));
+    static_cast<void>(requests.write_i32(64));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 3));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(6, 1));
+    static_cast<void>(requests.write_new_id(12));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(12, 1));
+    static_cast<void>(requests.write_fd(pipe_result->read.fd()));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(12, 2));
+    static_cast<void>(requests.write_new_id(13));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    for (const object_id id : {8U, 9U, 10U, 12U, 13U}) {
+        if (server.objects().find(id) == nullptr) {
+            return false;
+        }
+    }
+    if (display.capture_source(8) != 14) {
+        return false;
+    }
+    if (display.explicit_acquire_fence(7) != true) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 buffer_size = 0;
+    pwm::u32 shm_format = 0;
+    pwm::u32 session_done = 0;
+    pwm::u32 frame_events = 0;
+    pwm::u32 release_events = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        if (header->object == 9 && header->opcode == 0) {
+            ++buffer_size;
+        } else if (header->object == 9 && header->opcode == 1) {
+            ++shm_format;
+        } else if (header->object == 9 && header->opcode == 4) {
+            ++session_done;
+        } else if (header->object == 10 && header->opcode <= 3) {
+            ++frame_events;
+        } else if (header->object == 13 && header->opcode == 1) {
+            ++release_events;
+        }
+        offset += header->size;
+    }
+    return buffer_size == 1 && shm_format == 1 && session_done == 1 && frame_events == 4 &&
+           release_events == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -4881,7 +5020,7 @@ int main() {
         std::println(stderr, "wire roundtrip test failed");
         return EXIT_FAILURE;
     }
-    if (!test_reflection_dispatch()) {
+    if (!test_generated_dispatch()) {
         std::println(stderr, "reflection dispatch test failed");
         return EXIT_FAILURE;
     }
@@ -4931,6 +5070,10 @@ int main() {
     }
     if (!test_grab_sync_fullscreen()) {
         std::println(stderr, "grab/sync/fullscreen test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_capture_and_explicit_sync()) {
+        std::println(stderr, "capture and explicit sync test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

@@ -3,7 +3,6 @@
 #pragma once
 
 #include <base/result.hpp>
-#include <wayland/dispatch.hpp>
 #include <wayland/wire.hpp>
 
 #include <string_view>
@@ -51,7 +50,7 @@ template <typename Implementation, typename Interface>
     return table.add(
         id, Interface::name, Interface::version, &implementation,
         [](void* opaque, u16 opcode, protocol_reader& reader) -> result<void> {
-            return dispatch_request<Implementation, Interface>(
+            return Interface::template dispatch<Implementation>(
                 *static_cast<Implementation*>(opaque), opcode, reader);
         },
         server_created);

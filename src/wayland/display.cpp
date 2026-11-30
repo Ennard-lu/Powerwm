@@ -139,6 +139,10 @@ auto display_service::advertise_core(u32 output_width, u32 output_height, u32 re
     add_global("zwp_fullscreen_shell_v1", 1);
     add_global("zwp_xwayland_keyboard_grab_manager_v1", 1);
     add_global("wp_linux_drm_syncobj_manager_v1", 1);
+    add_global("ext_output_image_capture_source_manager_v1", 1);
+    add_global("ext_foreign_toplevel_image_capture_source_manager_v1", 1);
+    add_global("ext_image_copy_capture_manager_v1", 1);
+    add_global("zwp_linux_explicit_synchronization_v1", 1);
     add_global("xdg_wm_base", 1);
 }
 
@@ -768,6 +772,14 @@ auto display_service::syncobj_acquire(object_id surface) const
 auto display_service::syncobj_release(object_id surface) const
     -> std::optional<std::pair<object_id, u64>> {
     return core_.syncobj_release(surface);
+}
+
+auto display_service::capture_source(object_id source) const -> std::optional<object_id> {
+    return core_.capture_source(source);
+}
+
+auto display_service::explicit_acquire_fence(object_id surface) const -> std::optional<bool> {
+    return core_.explicit_acquire_fence(surface);
 }
 
 auto display_service::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)

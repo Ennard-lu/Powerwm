@@ -5,6 +5,11 @@ cmake_minimum_required(VERSION 3.25)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_STANDARD 26)
 
+find_program(CCACHE_PROGRAM ccache)
+if(CCACHE_PROGRAM)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+endif()
+
 project(powerwm VERSION 0.0.1 LANGUAGES CXX)
 
 add_compile_options(-fno-exceptions)
@@ -55,7 +60,7 @@ add_library(powerwm_core STATIC
     src/platform/headless/output.cpp
 )
 
-target_compile_options(powerwm_core PUBLIC -freflection)
+target_compile_options(powerwm_core PRIVATE -freflection)
 target_include_directories(powerwm_core PUBLIC
     ${CMAKE_SOURCE_DIR}/src
     ${POWERWM_GENERATED_DIR}
@@ -860,6 +865,54 @@ list(APPEND POWERWM_PROTOCOL_OUTPUTS
     "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.hpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp")
 
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-image-capture-source-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-image-capture-source-v1.xml"
+    COMMENT "Generating capture_source bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/ext-image-copy-capture-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/ext-image-copy-capture-v1.xml"
+    COMMENT "Generating copy_capture bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.cpp")
+
+add_custom_command(
+    OUTPUT
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp"
+    COMMAND $<TARGET_FILE:powerwm_protocol_scanner>
+        "${CMAKE_SOURCE_DIR}/protocols/linux-explicit-synchronization-unstable-v1.xml"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.hpp"
+        "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp"
+    DEPENDS powerwm_protocol_scanner "${CMAKE_SOURCE_DIR}/protocols/linux-explicit-synchronization-unstable-v1.xml"
+    COMMENT "Generating explicit_sync bindings"
+    VERBATIM
+)
+list(APPEND POWERWM_PROTOCOL_OUTPUTS
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.hpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp")
+
 add_custom_target(powerwm_protocols DEPENDS ${POWERWM_PROTOCOL_OUTPUTS})
 
 add_library(powerwm_wayland STATIC
@@ -922,6 +975,9 @@ add_library(powerwm_wayland STATIC
     "${POWERWM_GENERATED_PROTOCOL_DIR}/fullscreen_shell_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/keyboard_grab_bindings.cpp"
     "${POWERWM_GENERATED_PROTOCOL_DIR}/syncobj_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/capture_source_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/copy_capture_bindings.cpp"
+    "${POWERWM_GENERATED_PROTOCOL_DIR}/explicit_sync_bindings.cpp"
 )
 target_include_directories(powerwm_wayland PUBLIC
     ${CMAKE_SOURCE_DIR}/src
@@ -1071,3 +1127,15 @@ if(BUILD_TESTING)
     target_link_libraries(powerwm_wayland_tests PRIVATE powerwm_wayland)
     add_test(NAME unit.wayland COMMAND powerwm_wayland_tests)
 endif()
+
+foreach(powerwm_reflection_target IN ITEMS
+    powerwm_drm_bringup
+    powerwm_probe
+    powerwm_vulkan_compositor
+    powerwm_vulkan_dmabuf_probe
+    powerwm_vulkan_kms_demo
+    powerwm_wayland_kms_compositor)
+    if(TARGET ${powerwm_reflection_target})
+        target_compile_options(${powerwm_reflection_target} PRIVATE -freflection)
+    endif()
+endforeach()

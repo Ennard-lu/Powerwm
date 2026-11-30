@@ -316,6 +316,10 @@ class display_service {
     [[nodiscard]] auto syncobj_release(object_id surface) const
         -> std::optional<std::pair<object_id, u64>>;
 
+    [[nodiscard]] auto capture_source(object_id source) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto explicit_acquire_fence(object_id surface) const -> std::optional<bool>;
+
     [[nodiscard]] auto send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 nanoseconds)
         -> result<void>;
 
