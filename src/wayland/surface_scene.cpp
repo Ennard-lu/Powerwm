@@ -300,6 +300,24 @@ auto surface_scene::hide_surface(u64 surface_key) noexcept -> void {
     graph_.add_damage(old_bounds);
 }
 
+auto surface_scene::show_surface(u64 surface_key) noexcept -> void {
+    surface_entry* entry = find_surface(surface_key);
+    if (entry == nullptr || entry->node.visible()) {
+        return;
+    }
+    entry->node.set_visible(true);
+    graph_.add_damage(entry->node.bounds());
+}
+
+auto surface_scene::surface_keys() const -> std::vector<u64> {
+    std::vector<u64> keys;
+    keys.reserve(surfaces_.size());
+    for (const auto& entry : surfaces_) {
+        keys.push_back(entry->surface);
+    }
+    return keys;
+}
+
 auto surface_scene::hide_cursor() noexcept -> void {
     if (!cursor_node_.visible()) {
         return;

@@ -44,6 +44,13 @@ enum class gesture_kind : u8 {
     hold = 2,
 };
 
+struct session_lock_event {
+    object_id surface = 0;
+    bool locked = false;
+};
+
+using session_lock_callback = auto (*)(void* context, const session_lock_event& event) -> void;
+
 struct pointer_warp_event {
     object_id surface = 0;
     object_id pointer = 0;
@@ -586,6 +593,7 @@ struct idle_notifier_object {
 struct session_lock_surface_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    object_id surface = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_ack_configure(u32 serial) -> result<void>;
@@ -594,6 +602,7 @@ struct session_lock_surface_object {
 struct session_lock_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    bool locked = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_get_lock_surface(object_id lock_surface, object_id surface,
@@ -1733,6 +1742,8 @@ class core_protocol {
 
     [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
 
+    auto set_session_lock_callback(session_lock_callback callback, void* context) noexcept -> void;
+
     [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
 
     [[nodiscard]] auto send_gesture_begin(gesture_kind kind, u32 serial, u32 time,
@@ -2103,6 +2114,8 @@ class core_protocol {
     u32 next_output_index_ = 0;
     surface_commit_callback commit_callback_ = nullptr;
     void* commit_context_ = nullptr;
+    session_lock_callback session_lock_callback_ = nullptr;
+    void* session_lock_context_ = nullptr;
     pointer_warp_callback pointer_warp_callback_ = nullptr;
     void* pointer_warp_context_ = nullptr;
     bell_callback bell_callback_ = nullptr;

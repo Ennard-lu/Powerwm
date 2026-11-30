@@ -792,6 +792,11 @@ auto display_service::color_icc_size(object_id creator) const -> std::optional<u
     return core_.color_icc_size(creator);
 }
 
+auto display_service::set_session_lock_callback(session_lock_callback callback,
+                                                void* context) noexcept -> void {
+    core_.set_session_lock_callback(callback, context);
+}
+
 auto display_service::update_idle(u64 idle_ms) -> result<void> {
     return core_.update_idle(idle_ms);
 }

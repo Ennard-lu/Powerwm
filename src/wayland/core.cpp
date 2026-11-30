@@ -689,10 +689,9 @@ auto session_lock_object::request_destroy() -> result<void> {
 
 auto session_lock_object::request_get_lock_surface(object_id lock_surface, object_id surface,
                                                    object_id output) -> result<void> {
-    static_cast<void>(surface);
     static_cast<void>(output);
-    auto* object =
-        core->store(core->session_lock_surfaces_, session_lock_surface_object{core, lock_surface});
+    auto* object = core->store(core->session_lock_surfaces_,
+                               session_lock_surface_object{core, lock_surface, surface});
     if (auto added =
             add_object<session_lock_surface_object, generated::ext_session_lock_surface_v1>(
                 core->service().connection_ref().objects(), lock_surface, *object);
@@ -709,10 +708,18 @@ auto session_lock_object::request_get_lock_surface(object_id lock_surface, objec
         !encoded) {
         return std::unexpected(encoded.error());
     }
+    if (core->session_lock_callback_ != nullptr) {
+        core->session_lock_callback_(core->session_lock_context_,
+                                     {.surface = surface, .locked = true});
+    }
     return core->service().queue_event(writer);
 }
 
 auto session_lock_object::request_unlock_and_destroy() -> result<void> {
+    locked = false;
+    if (core->session_lock_callback_ != nullptr) {
+        core->session_lock_callback_(core->session_lock_context_, {.locked = false});
+    }
     generated::ext_session_lock_v1::event_finished event{};
     protocol_writer writer;
     if (auto encoded = generated::ext_session_lock_v1::event_finished::encode(writer, id, event);
@@ -736,11 +743,15 @@ auto session_lock_manager_object::request_lock(object_id lock) -> result<void> {
         !added) {
         return std::unexpected(added.error());
     }
+    object->locked = true;
     generated::ext_session_lock_v1::event_locked event{};
     protocol_writer writer;
     if (auto encoded = generated::ext_session_lock_v1::event_locked::encode(writer, lock, event);
         !encoded) {
         return std::unexpected(encoded.error());
+    }
+    if (core->session_lock_callback_ != nullptr) {
+        core->session_lock_callback_(core->session_lock_context_, {.locked = true});
     }
     return core->service().queue_event(writer);
 }
@@ -4838,6 +4849,12 @@ auto core_protocol::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 na
         }
     }
     return {};
+}
+
+auto core_protocol::set_session_lock_callback(session_lock_callback callback,
+                                              void* context) noexcept -> void {
+    session_lock_callback_ = callback;
+    session_lock_context_ = context;
 }
 
 auto core_protocol::update_idle(u64 idle_ms) -> result<void> {

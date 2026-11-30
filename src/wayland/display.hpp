@@ -325,6 +325,8 @@ class display_service {
 
     [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
 
+    auto set_session_lock_callback(session_lock_callback callback, void* context) noexcept -> void;
+
     [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
 
     [[nodiscard]] auto send_gesture_begin(gesture_kind kind, u32 serial, u32 time,

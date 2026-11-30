@@ -167,6 +167,12 @@ struct compositor_state {
     };
     std::optional<interaction_state> interaction;
     std::chrono::steady_clock::time_point last_input = std::chrono::steady_clock::now();
+    struct session_lock_state {
+        bool active = false;
+        pwm::u64 lock_surface = 0;
+        std::vector<pwm::u64> hidden;
+    };
+    session_lock_state session_lock;
     std::optional<clipboard_source> clipboard;
     std::optional<primary_source> primary;
     std::optional<drag_source> drag;
@@ -245,6 +251,33 @@ auto on_toplevel_interaction(void* context, const wayland::toplevel_interaction_
         .last_x = session.compositor->cursor_x,
         .last_y = session.compositor->cursor_y,
     };
+}
+
+auto on_session_lock(void* context, const wayland::session_lock_event& event) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    auto& state = *session.compositor;
+    if (!event.locked) {
+        for (const pwm::u64 key : state.session_lock.hidden) {
+            state.scene->show_surface(key);
+        }
+        state.session_lock = compositor_state::session_lock_state{};
+        return;
+    }
+    if (event.surface == 0) {
+        state.session_lock.active = true;
+        return;
+    }
+    const pwm::u64 key =
+        (static_cast<pwm::u64>(session.index) << 32U) | static_cast<pwm::u64>(event.surface);
+    state.session_lock.active = true;
+    state.session_lock.lock_surface = key;
+    for (const pwm::u64 candidate : state.scene->surface_keys()) {
+        if (candidate == key) {
+            continue;
+        }
+        state.scene->hide_surface(candidate);
+        state.session_lock.hidden.push_back(candidate);
+    }
 }
 
 auto on_pointer_warp(void* context, const wayland::pointer_warp_event& event) -> void {
@@ -808,6 +841,7 @@ auto accept_client(compositor_state& state) -> void {
     session->display.set_surface_commit_callback(on_client_commit, session.get());
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
     session->display.set_toplevel_interaction_callback(on_toplevel_interaction, session.get());
+    session->display.set_session_lock_callback(on_session_lock, session.get());
     session->display.set_pointer_warp_callback(on_pointer_warp, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());
     session->display.set_subsurface_position_callback(on_subsurface_position, session.get());

@@ -2394,6 +2394,19 @@ auto probe_warp(void* context, const wayland::pointer_warp_event& event) -> void
     probe.serial = event.serial;
 }
 
+struct lock_probe {
+    object_id surface = 0;
+    bool locked = false;
+    u32 calls = 0;
+};
+
+auto probe_lock(void* context, const wayland::session_lock_event& event) -> void {
+    auto& probe = *static_cast<lock_probe*>(context);
+    probe.surface = event.surface;
+    probe.locked = event.locked;
+    ++probe.calls;
+}
+
 struct bell_probe {
     object_id surface = 0;
     u32 rings = 0;
@@ -3327,6 +3340,8 @@ auto test_desktop_protocols() -> bool {
     const u32 gestures_global = display.add_global("zwp_pointer_gestures_v1", 3);
     const u32 idle_notify_global = display.add_global("ext_idle_notifier_v1", 1);
     const u32 lock_global = display.add_global("ext_session_lock_manager_v1", 1);
+    lock_probe lock;
+    display.set_session_lock_callback(probe_lock, &lock);
     const u32 cursor_shape_global = display.add_global("wp_cursor_shape_manager_v1", 1);
     const u32 single_pixel_global = display.add_global("wp_single_pixel_buffer_manager_v1", 1);
     const u32 commit_timing_global = display.add_global("wp_commit_timing_manager_v1", 1);
@@ -3481,6 +3496,19 @@ auto test_desktop_protocols() -> bool {
     }
     const auto constraint = display.pointer_constraint(8);
     if (!constraint || !*constraint) {
+        return false;
+    }
+    if (lock.calls < 1 || !lock.locked || lock.surface != 8) {
+        return false;
+    }
+    wayland::protocol_writer unlock;
+    static_cast<void>(unlock.begin_message(23, 2));
+    static_cast<void>(unlock.end_message());
+    auto unlock_sent = client.send(unlock.bytes(), unlock.fds());
+    if (!unlock_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    if (lock.locked) {
         return false;
     }
     static_cast<void>(display.send_keyboard_enter(8));
