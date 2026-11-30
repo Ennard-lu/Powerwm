@@ -154,16 +154,16 @@ auto on_ime_commit(void* context, std::string_view text) -> void {
     }
 }
 
-auto on_ime_preedit(void* context, std::string_view text) -> void {
+auto on_ime_preedit(void* context, std::string_view text, pwm::i32 cursor) -> void {
     auto& session = *static_cast<client_session*>(context);
     if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
-        std::println(stderr, "ime preedit text={}", text);
+        std::println(stderr, "ime preedit text={} cursor={}", text, cursor);
     }
     for (const auto& other : session.server->clients) {
         if (other.get() == &session || other->closed) {
             continue;
         }
-        auto sent = other->display.send_text_input_preedit(text);
+        auto sent = other->display.send_text_input_preedit_at(text, cursor);
         if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
             std::println(stderr, "ime preedit client={} ok={}", other->index,
                          static_cast<bool>(sent));

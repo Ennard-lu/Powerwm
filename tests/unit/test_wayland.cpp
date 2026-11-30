@@ -3622,6 +3622,9 @@ auto test_desktop_protocols() -> bool {
         !relative || !server.flush()) {
         return false;
     }
+    if (!display.send_text_input_preedit_at("abc", 1) || !server.flush()) {
+        return false;
+    }
 
     std::vector<std::byte> input;
     std::vector<pwm::handle_t> fds;
@@ -3634,6 +3637,7 @@ auto test_desktop_protocols() -> bool {
     pwm::u32 relative = 0;
     pwm::u32 text_enter = 0;
     pwm::u32 text_done = 0;
+    pwm::u32 text_preedit = 0;
     pwm::u32 locked_event = 0;
     pwm::u32 configure_event = 0;
     pwm::u32 tablet_added = 0;
@@ -3685,6 +3689,16 @@ auto test_desktop_protocols() -> bool {
             ++pad_added;
         } else if (header->object == 17 && header->opcode == 0) {
             ++text_enter;
+        } else if (header->object == 17 && header->opcode == 2) {
+            auto event = generated::zwp_text_input_v3::event_preedit_string::decode(reader);
+            if (!event) {
+                return false;
+            }
+            if (std::get<0>(event->arguments) != "abc" || std::get<1>(event->arguments) != 1 ||
+                std::get<2>(event->arguments) != 1) {
+                return false;
+            }
+            ++text_preedit;
         } else if (header->object == 17 && header->opcode == 5) {
             ++text_done;
         } else if (header->object == 11 && header->opcode == 0) {
@@ -3697,7 +3711,7 @@ auto test_desktop_protocols() -> bool {
         offset += header->size;
     }
     return active == 1 && locked == 1 && confined == 1 && relative == 1 && text_enter == 1 &&
-           text_done == 1;
+           text_done == 2 && text_preedit == 1;
 }
 
 auto test_staging_extensions() -> bool {
@@ -5841,6 +5855,19 @@ auto test_layer_popup_assignment() -> bool {
     static_cast<void>(requests.begin_message(4, 1));
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 1));
+    static_cast<void>(requests.write_i32(20));
+    static_cast<void>(requests.write_i32(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 2));
+    static_cast<void>(requests.write_i32(95));
+    static_cast<void>(requests.write_i32(45));
+    static_cast<void>(requests.write_i32(10));
+    static_cast<void>(requests.write_i32(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 5));
+    static_cast<void>(requests.write_u32(3));
+    static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(7, 2));
     static_cast<void>(requests.write_new_id(9));
     static_cast<void>(requests.write_object(0));
@@ -5853,6 +5880,10 @@ auto test_layer_popup_assignment() -> bool {
     static_cast<void>(requests.write_u32(1));
     static_cast<void>(requests.write_string("powerwm-test"));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(10, 0));
+    static_cast<void>(requests.write_u32(100));
+    static_cast<void>(requests.write_u32(50));
+    static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(10, 5));
     static_cast<void>(requests.write_object(9));
     static_cast<void>(requests.end_message());
@@ -5864,7 +5895,9 @@ auto test_layer_popup_assignment() -> bool {
     if (server.objects().find(9) == nullptr || server.objects().find(10) == nullptr) {
         return false;
     }
-    return display.popup_parent(9) == 6;
+    const auto bounds = display.popup_bounds(9);
+    return display.popup_parent(9) == 6 && bounds && (*bounds)[0] == 80 && (*bounds)[1] == 40 &&
+           (*bounds)[2] == 20 && (*bounds)[3] == 10;
 }
 
 auto test_xdg_foreign() -> bool {

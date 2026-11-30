@@ -62,6 +62,8 @@ using text_input_activation_callback = auto (*)(void* context, object_id surface
 using text_input_state_callback = auto (*)(void* context, std::string_view text, i32 cursor,
                                            i32 anchor, u32 hint, u32 purpose) -> void;
 using input_method_text_callback = auto (*)(void* context, std::string_view text) -> void;
+using input_method_preedit_callback = auto (*)(void* context, std::string_view text, i32 cursor)
+    -> void;
 using input_method_delete_callback = auto (*)(void* context, i32 before, u32 after) -> void;
 using input_method_key_callback = auto (*)(void* context, u32 time, u32 key, bool pressed) -> void;
 using input_method_modifiers_callback = auto (*)(void* context, u32 depressed, u32 latched,
@@ -481,6 +483,9 @@ struct input_method_context_object {
     core_protocol* core = nullptr;
     object_id id = 0;
     object_id keyboard = 0;
+    std::string preedit_text;
+    i32 preedit_cursor = 0;
+    bool has_preedit_cursor = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_commit_string(u32 serial, std::string_view text) -> result<void>;
@@ -1682,6 +1687,9 @@ class core_protocol {
     [[nodiscard]] auto input_method_count() const noexcept -> usize;
     [[nodiscard]] auto send_text_input_commit(std::string_view text) -> result<void>;
     [[nodiscard]] auto send_text_input_preedit(std::string_view text) -> result<void>;
+
+    [[nodiscard]] auto send_text_input_preedit_at(std::string_view text, i32 cursor)
+        -> result<void>;
     [[nodiscard]] auto send_text_input_delete(i32 before, u32 after) -> result<void>;
     [[nodiscard]] auto send_relative_motion(u32 time_hi, u32 time_lo, f64 dx, f64 dy,
                                             f64 dx_unaccelerated, f64 dy_unaccelerated)
@@ -1823,7 +1831,7 @@ class core_protocol {
         -> result<void>;
 
     auto set_input_method_text_callbacks(input_method_text_callback commit,
-                                         input_method_text_callback preedit,
+                                         input_method_preedit_callback preedit,
                                          input_method_delete_callback deletion,
                                          void* context) noexcept -> void;
 
@@ -2228,7 +2236,7 @@ class core_protocol {
     void* text_input_state_context_ = nullptr;
     void* text_input_activation_context_ = nullptr;
     input_method_text_callback input_method_commit_callback_ = nullptr;
-    input_method_text_callback input_method_preedit_callback_ = nullptr;
+    input_method_preedit_callback input_method_preedit_callback_ = nullptr;
     input_method_delete_callback input_method_delete_callback_ = nullptr;
     input_method_key_callback input_method_key_callback_ = nullptr;
     input_method_modifiers_callback input_method_modifiers_callback_ = nullptr;

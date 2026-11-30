@@ -753,13 +753,17 @@ auto display_service::toplevel_size_limits(object_id toplevel) const
     return xdg_.toplevel_size_limits(toplevel);
 }
 
-auto display_service::assign_popup_parent(object_id popup, object_id parent_surface)
-    -> result<void> {
-    return xdg_.assign_popup_parent(popup, parent_surface);
+auto display_service::assign_popup_parent(object_id popup, object_id parent_surface,
+                                          i32 parent_width, i32 parent_height) -> result<void> {
+    return xdg_.assign_popup_parent(popup, parent_surface, parent_width, parent_height);
 }
 
 auto display_service::popup_parent(object_id popup) const -> std::optional<object_id> {
     return xdg_.popup_parent(popup);
+}
+
+auto display_service::popup_bounds(object_id popup) const -> std::optional<std::array<i32, 4>> {
+    return xdg_.popup_bounds(popup);
 }
 
 auto display_service::set_pointer_warp_callback(pointer_warp_callback callback,
@@ -860,7 +864,7 @@ auto display_service::set_text_input_activation_callback(text_input_activation_c
 }
 
 auto display_service::set_input_method_text_callbacks(input_method_text_callback commit,
-                                                      input_method_text_callback preedit,
+                                                      input_method_preedit_callback preedit,
                                                       input_method_delete_callback deletion,
                                                       void* context) noexcept -> void {
     core_.set_input_method_text_callbacks(commit, preedit, deletion, context);
@@ -905,6 +909,11 @@ auto display_service::send_text_input_commit(std::string_view text) -> result<vo
 
 auto display_service::send_text_input_preedit(std::string_view text) -> result<void> {
     return core_.send_text_input_preedit(text);
+}
+
+auto display_service::send_text_input_preedit_at(std::string_view text, i32 cursor)
+    -> result<void> {
+    return core_.send_text_input_preedit_at(text, cursor);
 }
 
 auto display_service::send_text_input_delete(i32 before, u32 after) -> result<void> {

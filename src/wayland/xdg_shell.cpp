@@ -3,6 +3,7 @@
 #include <wayland/display.hpp>
 #include <wayland/xdg_shell.hpp>
 
+#include <algorithm>
 #include <array>
 #include <tuple>
 #include <utility>
@@ -376,7 +377,7 @@ auto xdg_shell_protocol::create_toplevel(object_id id, xdg_surface_object& surfa
 
 auto xdg_shell_protocol::create_popup(object_id id, object_id parent, object_id positioner,
                                       xdg_surface_object& surface) -> result<void> {
-    auto* object = store(popups_, xdg_popup_object{this, id, parent, positioner});
+    auto* object = store(popups_, xdg_popup_object{this, id, surface.id, parent, positioner});
     for (const auto& candidate : positioners_) {
         if (candidate->id == positioner) {
             compute_popup_position(*candidate, object->x, object->y, object->width, object->height);
@@ -503,13 +504,43 @@ auto xdg_shell_protocol::toplevel_bounds(object_id surface, u32 output_width,
     return std::nullopt;
 }
 
-auto xdg_shell_protocol::assign_popup_parent(object_id popup, object_id parent_surface)
-    -> result<void> {
+auto xdg_shell_protocol::assign_popup_parent(object_id popup, object_id parent_surface,
+                                             i32 parent_width, i32 parent_height) -> result<void> {
     for (const auto& entry : popups_) {
-        if (entry->id == popup) {
-            entry->parent = parent_surface;
+        if (entry->id != popup) {
+            continue;
+        }
+        entry->parent = parent_surface;
+        xdg_positioner_object* positioner = nullptr;
+        for (const auto& candidate : positioners_) {
+            if (candidate->id == entry->positioner) {
+                positioner = candidate.get();
+                break;
+            }
+        }
+        if (positioner == nullptr) {
             return {};
         }
+        positioner->parent_width = parent_width;
+        positioner->parent_height = parent_height;
+        compute_popup_position(*positioner, entry->x, entry->y, entry->width, entry->height);
+        constexpr u32 slide_x = 1;
+        constexpr u32 slide_y = 2;
+        if ((positioner->constraint_adjustment & slide_x) != 0 && parent_width > 0) {
+            entry->x = std::clamp(entry->x, 0, std::max(0, parent_width - entry->width));
+        }
+        if ((positioner->constraint_adjustment & slide_y) != 0 && parent_height > 0) {
+            entry->y = std::clamp(entry->y, 0, std::max(0, parent_height - entry->height));
+        }
+        if (auto configured =
+                send_popup_configure(entry->id, entry->x, entry->y, entry->width, entry->height);
+            !configured) {
+            return configured;
+        }
+        if (entry->xdg_surface != 0) {
+            return send_surface_configure(entry->xdg_surface, service_->next_serial());
+        }
+        return {};
     }
     return std::unexpected(make_error(error_code::not_found, "popup is unknown"));
 }
@@ -518,6 +549,15 @@ auto xdg_shell_protocol::popup_parent(object_id popup) const -> std::optional<ob
     for (const auto& entry : popups_) {
         if (entry->id == popup) {
             return entry->parent;
+        }
+    }
+    return std::nullopt;
+}
+
+auto xdg_shell_protocol::popup_bounds(object_id popup) const -> std::optional<std::array<i32, 4>> {
+    for (const auto& entry : popups_) {
+        if (entry->id == popup) {
+            return std::array<i32, 4>{entry->x, entry->y, entry->width, entry->height};
         }
     }
     return std::nullopt;

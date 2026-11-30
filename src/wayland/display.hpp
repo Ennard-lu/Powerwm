@@ -303,10 +303,12 @@ class display_service {
     [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
         -> std::optional<std::array<i32, 4>>;
 
-    [[nodiscard]] auto assign_popup_parent(object_id popup, object_id parent_surface)
-        -> result<void>;
+    [[nodiscard]] auto assign_popup_parent(object_id popup, object_id parent_surface,
+                                           i32 parent_width, i32 parent_height) -> result<void>;
 
     [[nodiscard]] auto popup_parent(object_id popup) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto popup_bounds(object_id popup) const -> std::optional<std::array<i32, 4>>;
 
     auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
 
@@ -370,7 +372,7 @@ class display_service {
         -> result<void>;
 
     auto set_input_method_text_callbacks(input_method_text_callback commit,
-                                         input_method_text_callback preedit,
+                                         input_method_preedit_callback preedit,
                                          input_method_delete_callback deletion,
                                          void* context) noexcept -> void;
 
@@ -387,6 +389,9 @@ class display_service {
     [[nodiscard]] auto send_text_input_commit(std::string_view text) -> result<void>;
 
     [[nodiscard]] auto send_text_input_preedit(std::string_view text) -> result<void>;
+
+    [[nodiscard]] auto send_text_input_preedit_at(std::string_view text, i32 cursor)
+        -> result<void>;
 
     [[nodiscard]] auto send_text_input_delete(i32 before, u32 after) -> result<void>;
 

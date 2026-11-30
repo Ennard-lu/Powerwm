@@ -242,9 +242,7 @@ libwayland.
 
 Known semantic gaps (not required for the protocol conformance above):
 
-- layer-shell popups are associated with the layer surface, but popup geometry is not
-  recomputed relative to the layer surface;
-- input-method preedit styling/cursor metadata is not forwarded (only text and commit);
+- input-method preedit styling metadata is ignored; cursor position is forwarded;
 - output capture needs a compositor callback; without one it falls back to a gradient.
 
 Exit: handshake with real libwayland clients; fd stress test; protocol errors do not

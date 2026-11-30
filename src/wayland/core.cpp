@@ -382,7 +382,8 @@ auto layer_surface_object::request_set_keyboard_interactivity(u32 value) -> resu
 }
 
 auto layer_surface_object::request_get_popup(object_id popup) -> result<void> {
-    return core->service().assign_popup_parent(popup, surface);
+    return core->service().assign_popup_parent(popup, surface, static_cast<i32>(width),
+                                               static_cast<i32>(height));
 }
 
 auto layer_surface_object::request_ack_configure(u32 serial) -> result<void> {
@@ -436,6 +437,8 @@ auto input_method_context_object::request_commit_string(u32 serial, std::string_
 auto input_method_context_object::request_preedit_string(u32 serial, std::string_view text,
                                                          std::string_view commit) -> result<void> {
     static_cast<void>(serial);
+    preedit_text = text;
+    const i32 cursor = has_preedit_cursor ? preedit_cursor : static_cast<i32>(text.size());
     if (!commit.empty()) {
         if (core->input_method_commit_callback_ != nullptr) {
             core->input_method_commit_callback_(core->input_method_text_context_, commit);
@@ -444,10 +447,10 @@ auto input_method_context_object::request_preedit_string(u32 serial, std::string
         }
     }
     if (core->input_method_preedit_callback_ != nullptr) {
-        core->input_method_preedit_callback_(core->input_method_text_context_, text);
+        core->input_method_preedit_callback_(core->input_method_text_context_, text, cursor);
         return {};
     }
-    return core->send_text_input_preedit(text);
+    return core->send_text_input_preedit_at(text, cursor);
 }
 
 auto input_method_context_object::request_preedit_styling(u32 index, u32 length, u32 style)
@@ -459,8 +462,19 @@ auto input_method_context_object::request_preedit_styling(u32 index, u32 length,
 }
 
 auto input_method_context_object::request_preedit_cursor(i32 index) -> result<void> {
-    static_cast<void>(index);
-    return {};
+    if (index < 0 || static_cast<usize>(index) > preedit_text.size()) {
+        return std::unexpected(make_error(error_code::protocol, "preedit cursor is invalid"));
+    }
+    preedit_cursor = index;
+    has_preedit_cursor = true;
+    if (preedit_text.empty()) {
+        return {};
+    }
+    if (core->input_method_preedit_callback_ != nullptr) {
+        core->input_method_preedit_callback_(core->input_method_text_context_, preedit_text, index);
+        return {};
+    }
+    return core->send_text_input_preedit_at(preedit_text, index);
 }
 
 auto input_method_context_object::request_cursor_position(i32 x, i32 y) -> result<void> {
@@ -2883,14 +2897,18 @@ auto core_protocol::send_text_input_commit(std::string_view text) -> result<void
 }
 
 auto core_protocol::send_text_input_preedit(std::string_view text) -> result<void> {
+    return send_text_input_preedit_at(text, static_cast<i32>(text.size()));
+}
+
+auto core_protocol::send_text_input_preedit_at(std::string_view text, i32 cursor) -> result<void> {
     for (const auto& input : text_inputs_) {
         if (!input->enabled) {
             continue;
         }
         generated::zwp_text_input_v3::event_preedit_string preedit{};
         std::get<0>(preedit.arguments) = text;
-        std::get<1>(preedit.arguments) = static_cast<i32>(text.size());
-        std::get<2>(preedit.arguments) = static_cast<i32>(text.size());
+        std::get<1>(preedit.arguments) = cursor;
+        std::get<2>(preedit.arguments) = cursor;
         protocol_writer writer;
         if (auto encoded = generated::zwp_text_input_v3::event_preedit_string::encode(
                 writer, input->id, preedit);
@@ -5201,7 +5219,7 @@ auto core_protocol::set_text_input_activation_callback(text_input_activation_cal
 }
 
 auto core_protocol::set_input_method_text_callbacks(input_method_text_callback commit,
-                                                    input_method_text_callback preedit,
+                                                    input_method_preedit_callback preedit,
                                                     input_method_delete_callback deletion,
                                                     void* context) noexcept -> void {
     input_method_commit_callback_ = commit;
