@@ -214,33 +214,17 @@ auto core_protocol::create_dmabuf_feedback(object_id id) -> result<void> {
     if (auto queued = service_->queue_event(main_writer); !queued) {
         return std::unexpected(queued.error());
     }
-    for (const auto& event_name : {0, 1}) {
-        if (event_name == 0) {
-            generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done event{};
-            protocol_writer done_writer;
-            if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done::encode(
-                    done_writer, id, event);
-                !encoded) {
-                return std::unexpected(encoded.error());
-            }
-            if (auto queued = service_->queue_event(done_writer); !queued) {
-                return std::unexpected(queued.error());
-            }
-        } else {
-            generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device event{};
-            std::get<0>(event.arguments) =
-                std::span<const std::byte>{dma_buf_device_.data(), dma_buf_device_.size()};
-            protocol_writer device_writer;
-            if (auto encoded =
-                    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device::encode(
-                        device_writer, id, event);
-                !encoded) {
-                return std::unexpected(encoded.error());
-            }
-            if (auto queued = service_->queue_event(device_writer); !queued) {
-                return std::unexpected(queued.error());
-            }
-        }
+    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device device_event{};
+    std::get<0>(device_event.arguments) =
+        std::span<const std::byte>{dma_buf_device_.data(), dma_buf_device_.size()};
+    protocol_writer device_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_target_device::encode(
+            device_writer, id, device_event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(device_writer); !queued) {
+        return std::unexpected(queued.error());
     }
     generated::zwp_linux_dmabuf_feedback_v1::event_tranche_formats formats_event{};
     const std::array<u16, 2> indices{0, 1};
@@ -264,6 +248,16 @@ auto core_protocol::create_dmabuf_feedback(object_id id) -> result<void> {
         return std::unexpected(encoded.error());
     }
     if (auto queued = service_->queue_event(flags_writer); !queued) {
+        return std::unexpected(queued.error());
+    }
+    generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done tranche_done{};
+    protocol_writer tranche_writer;
+    if (auto encoded = generated::zwp_linux_dmabuf_feedback_v1::event_tranche_done::encode(
+            tranche_writer, id, tranche_done);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    if (auto queued = service_->queue_event(tranche_writer); !queued) {
         return std::unexpected(queued.error());
     }
     generated::zwp_linux_dmabuf_feedback_v1::event_done done_event{};

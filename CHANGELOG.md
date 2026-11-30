@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Fixed `zwp_linux_dmabuf_feedback_v1` tranche ordering: `tranche_target_device`,
+  `tranche_formats`, and `tranche_flags` now precede `tranche_done`. The malformed
+  tranche previously crashed GTK4 clients that mapped the feedback table.
 - Fixed shm buffer lifetime: buffers keep their pool mapping alive after
   `wl_shm_pool.destroy`, matching protocol semantics and unblocking real clients such
   as Alacritty and GTK4.
