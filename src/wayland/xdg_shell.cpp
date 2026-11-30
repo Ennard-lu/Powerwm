@@ -518,9 +518,12 @@ auto xdg_shell_protocol::toplevel_minimized(object_id surface) const noexcept ->
 
 auto xdg_shell_protocol::send_toplevel_configure(object_id id, i32 width, i32 height)
     -> result<void> {
+    const std::array<u32, 1> states{4U};
     generated::xdg_toplevel::event_configure event{};
     std::get<0>(event.arguments) = width;
     std::get<1>(event.arguments) = height;
+    std::get<2>(event.arguments) = std::span<const std::byte>{
+        reinterpret_cast<const std::byte*>(states.data()), states.size() * sizeof(u32)};
 
     protocol_writer writer;
     if (auto encoded = generated::xdg_toplevel::event_configure::encode(writer, id, event);

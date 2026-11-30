@@ -5213,6 +5213,101 @@ auto test_live_events() -> bool {
            tablet_events == 8 && idle_events == 1 && resumed_events == 1;
 }
 
+auto test_keyboard_delivery() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-keys.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 compositor_global = display.add_global("wl_compositor", 4);
+    const u32 seat_global = display.add_global("wl_seat", 7);
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(compositor_global, "wl_compositor", 4, 3);
+    bind_global(seat_global, "wl_seat", 7, 4);
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(5));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(4, 1));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (server.objects().find(6) == nullptr) {
+        return false;
+    }
+    if (!display.send_keyboard_enter(5) || !display.send_keyboard_key(3, 30, true) ||
+        !display.send_keyboard_key(4, 30, false) || !server.flush()) {
+        return false;
+    }
+
+    std::vector<std::byte> input;
+    std::vector<pwm::handle_t> fds;
+    if (!drain_client(client, input, fds)) {
+        return false;
+    }
+    pwm::u32 keys = 0;
+    pwm::u32 pressed = 0;
+    pwm::u32 released = 0;
+    pwm::usize offset = 0;
+    while (offset + sizeof(wayland::message_header) <= input.size()) {
+        auto header = wayland::decode_header(std::span<const std::byte>{input}.subspan(offset));
+        if (!header) {
+            return false;
+        }
+        const auto payload = std::span<const std::byte>{input}.subspan(
+            offset + sizeof(wayland::message_header),
+            header->size - sizeof(wayland::message_header));
+        wayland::protocol_reader reader{payload, std::span<const pwm::handle_t>{}};
+        if (header->object == 6 && header->opcode == 3) {
+            auto event = generated::wl_keyboard::event_key::decode(reader);
+            if (!event) {
+                return false;
+            }
+            ++keys;
+            if (std::get<3>(event->arguments) == 1) {
+                ++pressed;
+            } else {
+                ++released;
+            }
+        }
+        offset += header->size;
+    }
+    return keys == 2 && pressed == 1 && released == 1;
+}
+
 auto test_xdg_foreign() -> bool {
     const auto path =
         (std::filesystem::temp_directory_path() / "powerwm-wayland-foreign.sock").string();
@@ -5447,6 +5542,10 @@ int main() {
     }
     if (!test_live_events()) {
         std::println(stderr, "live events test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_keyboard_delivery()) {
+        std::println(stderr, "keyboard delivery test failed");
         return EXIT_FAILURE;
     }
     if (!test_desktop_protocols()) {

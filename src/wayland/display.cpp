@@ -5,6 +5,7 @@
 #include <chrono>
 #include <memory>
 #include <presentation_time_bindings.hpp>
+#include <print>
 #include <tuple>
 #include <utility>
 #include <wayland_bindings.hpp>
@@ -250,6 +251,15 @@ auto display_service::send_keyboard_enter(object_id surface) -> result<void> {
         }
     }
     return {};
+}
+
+auto display_service::send_ime_key(u32 time_ms, u32 key, bool pressed) -> result<void> {
+    return core_.send_ime_key(time_ms, key, pressed);
+}
+
+auto display_service::send_ime_modifiers(u32 depressed, u32 latched, u32 locked, u32 group)
+    -> result<void> {
+    return core_.send_ime_modifiers(depressed, latched, locked, group);
 }
 
 auto display_service::send_keyboard_key(u32 time_ms, u32 key, bool pressed) -> result<void> {
@@ -797,6 +807,48 @@ auto display_service::color_icc_size(object_id creator) const -> std::optional<u
 auto display_service::set_session_lock_callback(session_lock_callback callback,
                                                 void* context) noexcept -> void {
     core_.set_session_lock_callback(callback, context);
+}
+
+auto display_service::set_text_input_activation_callback(text_input_activation_callback callback,
+                                                         void* context) noexcept -> void {
+    core_.set_text_input_activation_callback(callback, context);
+}
+
+auto display_service::set_input_method_text_callbacks(input_method_text_callback commit,
+                                                      input_method_text_callback preedit,
+                                                      input_method_delete_callback deletion,
+                                                      void* context) noexcept -> void {
+    core_.set_input_method_text_callbacks(commit, preedit, deletion, context);
+}
+
+auto display_service::set_input_method_key_callbacks(input_method_key_callback key,
+                                                     input_method_modifiers_callback modifiers,
+                                                     void* context) noexcept -> void {
+    core_.set_input_method_key_callbacks(key, modifiers, context);
+}
+
+auto display_service::activate_input_methods(object_id surface) -> result<void> {
+    return core_.activate_input_methods(surface);
+}
+
+auto display_service::input_method_count() const noexcept -> usize {
+    return core_.input_method_count();
+}
+
+auto display_service::keyboard_count() const noexcept -> usize {
+    return core_.keyboards().size();
+}
+
+auto display_service::send_text_input_commit(std::string_view text) -> result<void> {
+    return core_.send_text_input_commit(text);
+}
+
+auto display_service::send_text_input_preedit(std::string_view text) -> result<void> {
+    return core_.send_text_input_preedit(text);
+}
+
+auto display_service::send_text_input_delete(i32 before, u32 after) -> result<void> {
+    return core_.send_text_input_delete(before, after);
 }
 
 auto display_service::update_idle(u64 idle_ms) -> result<void> {

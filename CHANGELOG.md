@@ -149,8 +149,13 @@ pre-1.0 `0.x.y` convention.
 - Fixed shm buffer lifetime: buffers keep their pool mapping alive after
   `wl_shm_pool.destroy`, matching protocol semantics and unblocking real clients such
   as Alacritty and GTK4.
-- Validated `zwp_input_method_v1`/`zwp_input_panel_v1` with a real fcitx5 client, which
-  binds both globals and selects the native Wayland input-method protocol.
+- Validated `zwp_input_method_v1`/`zwp_input_panel_v1` with a real fcitx5 client: the
+  IME binds both globals, receives `activate`, grabs a keyboard, and its forwarded keys
+  reach the focused client. Cross-client text-input activation, commit/preedit/delete
+  forwarding, and key/modifier routing are bridged by the compositor. Preedit/commit
+  composition still depends on the IME entering a composing state.
+- XDG toplevel configure now advertises the activated state, and the headless server
+  releases shm buffers after commits so real clients keep rendering.
 - Live tablet tool events (proximity, down/up, motion, pressure, button, frame) and
   swipe/pinch/hold gesture event delivery, plus idle-notify timing driven by compositor
   input activity.

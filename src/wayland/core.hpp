@@ -51,6 +51,13 @@ struct session_lock_event {
 
 using session_lock_callback = auto (*)(void* context, const session_lock_event& event) -> void;
 
+using text_input_activation_callback = auto (*)(void* context, object_id surface) -> void;
+using input_method_text_callback = auto (*)(void* context, std::string_view text) -> void;
+using input_method_delete_callback = auto (*)(void* context, i32 before, u32 after) -> void;
+using input_method_key_callback = auto (*)(void* context, u32 time, u32 key, bool pressed) -> void;
+using input_method_modifiers_callback = auto (*)(void* context, u32 depressed, u32 latched,
+                                                 u32 locked, u32 group) -> void;
+
 struct pointer_warp_event {
     object_id surface = 0;
     object_id pointer = 0;
@@ -457,6 +464,7 @@ struct input_method_object {
 struct input_method_context_object {
     core_protocol* core = nullptr;
     object_id id = 0;
+    object_id keyboard = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_commit_string(u32 serial, std::string_view text) -> result<void>;
@@ -1631,6 +1639,8 @@ class core_protocol {
     [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
     auto set_text_input_focus(object_id surface) -> void;
     [[nodiscard]] auto activate_input_methods(object_id surface) -> result<void>;
+
+    [[nodiscard]] auto input_method_count() const noexcept -> usize;
     [[nodiscard]] auto send_text_input_commit(std::string_view text) -> result<void>;
     [[nodiscard]] auto send_text_input_preedit(std::string_view text) -> result<void>;
     [[nodiscard]] auto send_text_input_delete(i32 before, u32 after) -> result<void>;
@@ -1745,6 +1755,18 @@ class core_protocol {
 
     auto set_session_lock_callback(session_lock_callback callback, void* context) noexcept -> void;
 
+    auto set_text_input_activation_callback(text_input_activation_callback callback,
+                                            void* context) noexcept -> void;
+
+    auto set_input_method_text_callbacks(input_method_text_callback commit,
+                                         input_method_text_callback preedit,
+                                         input_method_delete_callback deletion,
+                                         void* context) noexcept -> void;
+
+    auto set_input_method_key_callbacks(input_method_key_callback key,
+                                        input_method_modifiers_callback modifiers,
+                                        void* context) noexcept -> void;
+
     [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
 
     [[nodiscard]] auto send_gesture_begin(gesture_kind kind, u32 serial, u32 time,
@@ -1800,6 +1822,10 @@ class core_protocol {
     [[nodiscard]] auto touches() const noexcept -> std::span<const object_id>;
 
     [[nodiscard]] auto send_keyboard_keymap(object_id id) -> result<void>;
+    [[nodiscard]] auto send_ime_key(u32 time_ms, u32 key, bool pressed) -> result<void>;
+
+    [[nodiscard]] auto send_ime_modifiers(u32 depressed, u32 latched, u32 locked, u32 group)
+        -> result<void>;
     auto set_keyboard_keymap(std::string_view keymap) -> void;
 
     [[nodiscard]] auto create_data_offer(u32 source_client, object_id source_object,
@@ -2116,6 +2142,14 @@ class core_protocol {
     surface_commit_callback commit_callback_ = nullptr;
     void* commit_context_ = nullptr;
     session_lock_callback session_lock_callback_ = nullptr;
+    text_input_activation_callback text_input_activation_callback_ = nullptr;
+    void* text_input_activation_context_ = nullptr;
+    input_method_text_callback input_method_commit_callback_ = nullptr;
+    input_method_text_callback input_method_preedit_callback_ = nullptr;
+    input_method_delete_callback input_method_delete_callback_ = nullptr;
+    input_method_key_callback input_method_key_callback_ = nullptr;
+    input_method_modifiers_callback input_method_modifiers_callback_ = nullptr;
+    void* input_method_text_context_ = nullptr;
     void* session_lock_context_ = nullptr;
     pointer_warp_callback pointer_warp_callback_ = nullptr;
     void* pointer_warp_context_ = nullptr;

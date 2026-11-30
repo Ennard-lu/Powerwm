@@ -190,6 +190,11 @@ class display_service {
 
     [[nodiscard]] auto send_keyboard_key(u32 time_ms, u32 key, bool pressed) -> result<void>;
 
+    [[nodiscard]] auto send_ime_key(u32 time_ms, u32 key, bool pressed) -> result<void>;
+
+    [[nodiscard]] auto send_ime_modifiers(u32 depressed, u32 latched, u32 locked, u32 group)
+        -> result<void>;
+
     [[nodiscard]] auto send_keyboard_modifiers(u32 depressed, u32 latched, u32 locked, u32 group)
         -> result<void>;
 
@@ -326,6 +331,30 @@ class display_service {
     [[nodiscard]] auto color_icc_size(object_id creator) const -> std::optional<u32>;
 
     auto set_session_lock_callback(session_lock_callback callback, void* context) noexcept -> void;
+
+    auto set_text_input_activation_callback(text_input_activation_callback callback,
+                                            void* context) noexcept -> void;
+
+    auto set_input_method_text_callbacks(input_method_text_callback commit,
+                                         input_method_text_callback preedit,
+                                         input_method_delete_callback deletion,
+                                         void* context) noexcept -> void;
+
+    auto set_input_method_key_callbacks(input_method_key_callback key,
+                                        input_method_modifiers_callback modifiers,
+                                        void* context) noexcept -> void;
+
+    [[nodiscard]] auto activate_input_methods(object_id surface) -> result<void>;
+
+    [[nodiscard]] auto input_method_count() const noexcept -> usize;
+
+    [[nodiscard]] auto keyboard_count() const noexcept -> usize;
+
+    [[nodiscard]] auto send_text_input_commit(std::string_view text) -> result<void>;
+
+    [[nodiscard]] auto send_text_input_preedit(std::string_view text) -> result<void>;
+
+    [[nodiscard]] auto send_text_input_delete(i32 before, u32 after) -> result<void>;
 
     [[nodiscard]] auto update_idle(u64 idle_ms) -> result<void>;
 

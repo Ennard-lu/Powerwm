@@ -47,6 +47,8 @@ struct server_state {
     u32 next_client = 1;
     u32 elapsed_seconds = 0;
     u32 duration_seconds = 30;
+    bool key_pressed = false;
+    bool ime_switched = false;
     bool running = true;
 };
 
@@ -55,6 +57,7 @@ auto on_client_commit(void* context, const wayland::surface_commit_event& commit
     std::println("client {} surface {} buffer {} {}x{} stride {} format {}", session.index,
                  commit.surface, commit.buffer, commit.width, commit.height, commit.stride,
                  commit.format);
+    static_cast<void>(session.display.flush_buffer_releases());
     if (session.focused_surface != commit.surface) {
         session.focused_surface = commit.surface;
         if (auto entered = session.display.send_keyboard_enter(commit.surface); !entered) {
@@ -76,6 +79,14 @@ auto close_client(client_session& session) -> void {
     session.connection.disconnect();
 }
 
+auto flush_clients(server_state& server) -> void {
+    for (const auto& session : server.clients) {
+        if (!session->closed) {
+            static_cast<void>(session->connection.flush());
+        }
+    }
+}
+
 auto on_client(void* context, event::poll_event) -> void {
     auto& session = *static_cast<client_session*>(context);
     auto received = session.connection.receive_available();
@@ -94,6 +105,7 @@ auto on_client(void* context, event::poll_event) -> void {
     }
     session.display.process_discards();
     auto flushed = session.connection.flush();
+    flush_clients(*session.server);
     if (!flushed) {
         std::println(stderr, "client {} flush error: {}", session.index, flushed.error().message);
         close_client(session);
@@ -101,6 +113,79 @@ auto on_client(void* context, event::poll_event) -> void {
     }
     if (session.connection.closed()) {
         close_client(session);
+    }
+}
+
+auto on_text_input_activated(void* context, wayland::object_id surface) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    const bool debug = std::getenv("POWERWM_DEBUG_IME") != nullptr;
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        auto activated = other->display.activate_input_methods(surface);
+        if (debug) {
+            std::println(stderr, "ime activate client={} surface={} ok={} methods={}", other->index,
+                         surface, static_cast<bool>(activated),
+                         other->display.input_method_count());
+        }
+    }
+}
+
+auto on_ime_commit(void* context, std::string_view text) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        static_cast<void>(other->display.send_text_input_commit(text));
+    }
+}
+
+auto on_ime_preedit(void* context, std::string_view text) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        static_cast<void>(other->display.send_text_input_preedit(text));
+    }
+}
+
+auto on_ime_delete(void* context, pwm::i32 before, pwm::u32 after) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        static_cast<void>(other->display.send_text_input_delete(before, after));
+    }
+}
+
+auto on_ime_key(void* context, pwm::u32 time, pwm::u32 key, bool pressed) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        auto sent = other->display.send_keyboard_key(time, key, pressed);
+        static_cast<void>(other->connection.flush());
+        if (std::getenv("POWERWM_DEBUG_IME") != nullptr) {
+            std::println(stderr, "ime key forward client={} ok={} keyboards={}", other->index,
+                         static_cast<bool>(sent), other->display.keyboard_count());
+        }
+    }
+}
+
+auto on_ime_modifiers(void* context, pwm::u32 depressed, pwm::u32 latched, pwm::u32 locked,
+                      pwm::u32 group) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    for (const auto& other : session.server->clients) {
+        if (other.get() == &session || other->closed) {
+            continue;
+        }
+        static_cast<void>(
+            other->display.send_keyboard_modifiers(depressed, latched, locked, group));
     }
 }
 
@@ -120,6 +205,10 @@ auto accept_client(server_state& server) -> void {
     }
     session->display.advertise_core(1280, 720, 60);
     session->display.set_surface_commit_callback(on_client_commit, session.get());
+    session->display.set_text_input_activation_callback(on_text_input_activated, session.get());
+    session->display.set_input_method_text_callbacks(on_ime_commit, on_ime_preedit, on_ime_delete,
+                                                     session.get());
+    session->display.set_input_method_key_callbacks(on_ime_key, on_ime_modifiers, session.get());
     std::println("client {} connected", session->index);
     const pwm::handle_t fd = session->connection.fd();
     if (auto added = server.loop.add(fd, event::poll_event::readable, on_client, session.get());
@@ -143,7 +232,33 @@ auto on_timer(void* context, event::poll_event) -> void {
         return;
     }
     server.elapsed_seconds += static_cast<pwm::u32>(*expirations);
+    if (const char* key_value = std::getenv("POWERWM_IME_TEST_KEY"); key_value != nullptr) {
+        const u32 key = static_cast<u32>(std::strtoul(key_value, nullptr, 10));
+        server.key_pressed = !server.key_pressed;
+        const bool switch_ime = std::getenv("POWERWM_IME_TEST_IME") != nullptr &&
+                                !server.ime_switched && server.elapsed_seconds >= 4;
+        for (const auto& session : server.clients) {
+            if (session->closed) {
+                continue;
+            }
+            if (switch_ime) {
+                static_cast<void>(session->display.send_ime_modifiers(4, 0, 0, 0));
+                static_cast<void>(session->display.send_ime_key(0, 29, true));
+                static_cast<void>(session->display.send_ime_key(0, 57, true));
+                static_cast<void>(session->display.send_ime_key(0, 57, false));
+                static_cast<void>(session->display.send_ime_key(0, 29, false));
+                static_cast<void>(session->display.send_ime_modifiers(0, 0, 0, 0));
+            }
+            static_cast<void>(session->display.send_ime_key(0, key, server.key_pressed));
+        }
+        server.ime_switched = server.ime_switched || switch_ime;
+        flush_clients(server);
+    }
     if (server.elapsed_seconds >= server.duration_seconds) {
+        server.running = false;
+        return;
+    }
+    if (auto armed = server.timer->arm_ms(1000); !armed) {
         server.running = false;
     }
 }

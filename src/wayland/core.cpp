@@ -433,6 +433,10 @@ auto input_method_context_object::request_destroy() -> result<void> {
 auto input_method_context_object::request_commit_string(u32 serial, std::string_view text)
     -> result<void> {
     static_cast<void>(serial);
+    if (core->input_method_commit_callback_ != nullptr) {
+        core->input_method_commit_callback_(core->input_method_text_context_, text);
+        return {};
+    }
     return core->send_text_input_commit(text);
 }
 
@@ -479,26 +483,89 @@ auto input_method_context_object::request_keysym(u32 serial, u32 time, u32 sym, 
 }
 
 auto input_method_context_object::request_grab_keyboard(object_id keyboard) -> result<void> {
-    static_cast<void>(keyboard);
-    return {};
+    this->keyboard = keyboard;
+    if (auto keymap = core->send_keyboard_keymap(keyboard); !keymap) {
+        return keymap;
+    }
+    if (core->text_input_focus_ != 0) {
+        generated::wl_keyboard::event_enter enter{};
+        std::get<0>(enter.arguments) = core->service().next_serial();
+        std::get<1>(enter.arguments) = core->text_input_focus_;
+        std::get<2>(enter.arguments) = std::span<const std::byte>{};
+        protocol_writer enter_writer;
+        if (auto encoded =
+                generated::wl_keyboard::event_enter::encode(enter_writer, keyboard, enter);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = core->service().queue_event(enter_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
+    generated::wl_keyboard::event_modifiers modifiers{};
+    std::get<0>(modifiers.arguments) = core->service().next_serial();
+    std::get<1>(modifiers.arguments) = 0U;
+    std::get<2>(modifiers.arguments) = 0U;
+    std::get<3>(modifiers.arguments) = 0U;
+    std::get<4>(modifiers.arguments) = 0U;
+    protocol_writer writer;
+    if (auto encoded = generated::wl_keyboard::event_modifiers::encode(writer, keyboard, modifiers);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
 }
 
 auto input_method_context_object::request_key(u32 serial, u32 time, u32 key, u32 state)
     -> result<void> {
     static_cast<void>(serial);
-    static_cast<void>(time);
-    static_cast<void>(key);
-    static_cast<void>(state);
+    if (core->input_method_key_callback_ != nullptr) {
+        core->input_method_key_callback_(core->input_method_text_context_, time, key, state != 0);
+        return {};
+    }
+    for (const object_id keyboard_id : core->keyboards()) {
+        generated::wl_keyboard::event_key event{};
+        std::get<0>(event.arguments) = serial;
+        std::get<1>(event.arguments) = time;
+        std::get<2>(event.arguments) = key;
+        std::get<3>(event.arguments) = state;
+        protocol_writer writer;
+        if (auto encoded = generated::wl_keyboard::event_key::encode(writer, keyboard_id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = core->service().queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
     return {};
 }
 
 auto input_method_context_object::request_modifiers(u32 serial, u32 depressed, u32 latched,
                                                     u32 locked, u32 group) -> result<void> {
     static_cast<void>(serial);
-    static_cast<void>(depressed);
-    static_cast<void>(latched);
-    static_cast<void>(locked);
-    static_cast<void>(group);
+    if (core->input_method_modifiers_callback_ != nullptr) {
+        core->input_method_modifiers_callback_(core->input_method_text_context_, depressed, latched,
+                                               locked, group);
+        return {};
+    }
+    for (const object_id keyboard_id : core->keyboards()) {
+        generated::wl_keyboard::event_modifiers event{};
+        std::get<0>(event.arguments) = serial;
+        std::get<1>(event.arguments) = depressed;
+        std::get<2>(event.arguments) = latched;
+        std::get<3>(event.arguments) = locked;
+        std::get<4>(event.arguments) = group;
+        protocol_writer writer;
+        if (auto encoded =
+                generated::wl_keyboard::event_modifiers::encode(writer, keyboard_id, event);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = core->service().queue_event(writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+    }
     return {};
 }
 
@@ -518,6 +585,10 @@ auto input_method_context_object::request_text_direction(u32 serial, u32 directi
 
 auto input_method_context_object::request_delete_surrounding_text(i32 before, u32 after)
     -> result<void> {
+    if (core->input_method_delete_callback_ != nullptr) {
+        core->input_method_delete_callback_(core->input_method_text_context_, before, after);
+        return {};
+    }
     return core->send_text_input_delete(before, after);
 }
 
@@ -2413,20 +2484,14 @@ auto text_input_object::request_destroy() -> result<void> {
 
 auto text_input_object::request_enable() -> result<void> {
     enabled = true;
-    if (auto activated = core->activate_input_methods(core->text_input_focus_); !activated) {
-        return std::unexpected(activated.error());
+    if (core->text_input_activation_callback_ != nullptr) {
+        core->text_input_activation_callback_(core->text_input_activation_context_,
+                                              core->text_input_focus_);
     }
-    if (core->text_input_focus_ != 0) {
-        generated::zwp_text_input_v3::event_enter event{};
-        std::get<0>(event.arguments) = core->text_input_focus_;
-        protocol_writer writer;
-        if (auto encoded = generated::zwp_text_input_v3::event_enter::encode(writer, id, event);
-            !encoded) {
-            return std::unexpected(encoded.error());
-        }
-        return core->service().queue_event(writer);
+    if (core->text_input_focus_ == 0) {
+        return {};
     }
-    return {};
+    return core->activate_input_methods(core->text_input_focus_);
 }
 
 auto text_input_object::request_disable() -> result<void> {
@@ -2503,8 +2568,26 @@ auto text_input_manager_object::request_get_text_input(object_id text_input, obj
     -> result<void> {
     static_cast<void>(seat);
     auto* object = core->store(core->text_inputs_, text_input_object{core, text_input});
-    return add_object<text_input_object, generated::zwp_text_input_v3>(
-        core->service().connection_ref().objects(), text_input, *object);
+    if (auto added = add_object<text_input_object, generated::zwp_text_input_v3>(
+            core->service().connection_ref().objects(), text_input, *object);
+        !added) {
+        return std::unexpected(added.error());
+    }
+    if (core->text_input_focus_ == 0) {
+        return {};
+    }
+    generated::zwp_text_input_v3::event_enter event{};
+    std::get<0>(event.arguments) = core->text_input_focus_;
+    protocol_writer writer;
+    if (auto encoded = generated::zwp_text_input_v3::event_enter::encode(writer, text_input, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return core->service().queue_event(writer);
+}
+
+auto core_protocol::input_method_count() const noexcept -> usize {
+    return input_methods_.size();
 }
 
 auto core_protocol::activate_input_methods(object_id surface) -> result<void> {
@@ -2639,9 +2722,6 @@ auto core_protocol::send_text_input_delete(i32 before, u32 after) -> result<void
 auto core_protocol::set_text_input_focus(object_id surface) -> void {
     text_input_focus_ = surface;
     for (const auto& input : text_inputs_) {
-        if (!input->enabled) {
-            continue;
-        }
         protocol_writer writer;
         if (surface == 0) {
             generated::zwp_text_input_v3::event_leave event{};
@@ -4852,10 +4932,34 @@ auto core_protocol::send_input_timestamps(u32 seconds_hi, u32 seconds_lo, u32 na
     return {};
 }
 
+auto core_protocol::set_input_method_key_callbacks(input_method_key_callback key,
+                                                   input_method_modifiers_callback modifiers,
+                                                   void* context) noexcept -> void {
+    input_method_key_callback_ = key;
+    input_method_modifiers_callback_ = modifiers;
+    input_method_text_context_ = context;
+}
+
 auto core_protocol::set_session_lock_callback(session_lock_callback callback,
                                               void* context) noexcept -> void {
     session_lock_callback_ = callback;
     session_lock_context_ = context;
+}
+
+auto core_protocol::set_text_input_activation_callback(text_input_activation_callback callback,
+                                                       void* context) noexcept -> void {
+    text_input_activation_callback_ = callback;
+    text_input_activation_context_ = context;
+}
+
+auto core_protocol::set_input_method_text_callbacks(input_method_text_callback commit,
+                                                    input_method_text_callback preedit,
+                                                    input_method_delete_callback deletion,
+                                                    void* context) noexcept -> void {
+    input_method_commit_callback_ = commit;
+    input_method_preedit_callback_ = preedit;
+    input_method_delete_callback_ = deletion;
+    input_method_text_context_ = context;
 }
 
 auto core_protocol::update_idle(u64 idle_ms) -> result<void> {
@@ -5893,6 +5997,71 @@ auto core_protocol::destroy_data_offer(object_id offer) -> void {
 
 auto core_protocol::set_keyboard_keymap(std::string_view keymap) -> void {
     keyboard_keymap_ = std::string{keymap};
+}
+
+auto core_protocol::send_ime_key(u32 time_ms, u32 key, bool pressed) -> result<void> {
+    object_id grabbed = 0;
+    for (const auto& context : input_method_contexts_) {
+        if (context->keyboard != 0) {
+            grabbed = context->keyboard;
+            break;
+        }
+    }
+    if (grabbed == 0) {
+        for (const object_id keyboard : keyboards()) {
+            generated::wl_keyboard::event_key event{};
+            std::get<0>(event.arguments) = service_->next_serial();
+            std::get<1>(event.arguments) = time_ms;
+            std::get<2>(event.arguments) = key;
+            std::get<3>(event.arguments) = pressed ? 1U : 0U;
+            protocol_writer writer;
+            if (auto encoded = generated::wl_keyboard::event_key::encode(writer, keyboard, event);
+                !encoded) {
+                return std::unexpected(encoded.error());
+            }
+            if (auto queued = service_->queue_event(writer); !queued) {
+                return std::unexpected(queued.error());
+            }
+        }
+        return {};
+    }
+    generated::wl_keyboard::event_key event{};
+    std::get<0>(event.arguments) = service_->next_serial();
+    std::get<1>(event.arguments) = time_ms;
+    std::get<2>(event.arguments) = key;
+    std::get<3>(event.arguments) = pressed ? 1U : 0U;
+    protocol_writer writer;
+    if (auto encoded = generated::wl_keyboard::event_key::encode(writer, grabbed, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(writer);
+}
+
+auto core_protocol::send_ime_modifiers(u32 depressed, u32 latched, u32 locked, u32 group)
+    -> result<void> {
+    object_id grabbed = 0;
+    for (const auto& context : input_method_contexts_) {
+        if (context->keyboard != 0) {
+            grabbed = context->keyboard;
+            break;
+        }
+    }
+    if (grabbed == 0) {
+        return {};
+    }
+    generated::wl_keyboard::event_modifiers event{};
+    std::get<0>(event.arguments) = service_->next_serial();
+    std::get<1>(event.arguments) = depressed;
+    std::get<2>(event.arguments) = latched;
+    std::get<3>(event.arguments) = locked;
+    std::get<4>(event.arguments) = group;
+    protocol_writer writer;
+    if (auto encoded = generated::wl_keyboard::event_modifiers::encode(writer, grabbed, event);
+        !encoded) {
+        return std::unexpected(encoded.error());
+    }
+    return service_->queue_event(writer);
 }
 
 auto core_protocol::send_keyboard_keymap(object_id id) -> result<void> {
