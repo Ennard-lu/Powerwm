@@ -207,6 +207,7 @@ struct compositor_state {
     pwm::f64 cursor_x = 0.0;
     pwm::f64 cursor_y = 0.0;
     pwm::u64 pointer_focus = 0;
+    pwm::u32 gesture_serial = 1;
     std::array<pwm::u64, 32> touch_focus{};
     pwm::u32 frame = 0;
     pwm::u32 frame_count = 180;
@@ -996,6 +997,38 @@ auto launch_terminal(const compositor_state& state) -> void {
     std::println("launched terminal {} pid={}", terminal, pid);
 }
 
+auto is_gesture_event(input::input_event_type type) -> bool {
+    using input::input_event_type;
+    switch (type) {
+    case input_event_type::gesture_swipe_begin:
+    case input_event_type::gesture_swipe_update:
+    case input_event_type::gesture_swipe_end:
+    case input_event_type::gesture_pinch_begin:
+    case input_event_type::gesture_pinch_update:
+    case input_event_type::gesture_pinch_end:
+    case input_event_type::gesture_hold_begin:
+    case input_event_type::gesture_hold_end:
+        return true;
+    default:
+        return false;
+    }
+}
+
+auto gesture_kind_of(input::input_event_type type) -> wayland::gesture_kind {
+    using input::input_event_type;
+    switch (type) {
+    case input_event_type::gesture_pinch_begin:
+    case input_event_type::gesture_pinch_update:
+    case input_event_type::gesture_pinch_end:
+        return wayland::gesture_kind::pinch;
+    case input_event_type::gesture_hold_begin:
+    case input_event_type::gesture_hold_end:
+        return wayland::gesture_kind::hold;
+    default:
+        return wayland::gesture_kind::swipe;
+    }
+}
+
 auto on_input_event(void* context, event::poll_event) -> void {
     auto& state = *static_cast<compositor_state*>(context);
     if (auto dispatched = state.input->dispatch(); !dispatched) {
@@ -1269,6 +1302,35 @@ auto on_input_event(void* context, event::poll_event) -> void {
                     static_cast<void>(client->display.send_touch_frame());
                     static_cast<void>(client->connection.flush());
                 }
+            }
+        } else if (is_gesture_event(input_event->type) && state.pointer_focus != 0) {
+            using input::input_event_type;
+            auto* client = find_client(state, static_cast<pwm::u32>(state.pointer_focus >> 32U));
+            const auto surface =
+                static_cast<wayland::object_id>(state.pointer_focus & 0xffffffffULL);
+            if (client != nullptr && !client->closed) {
+                const auto kind = gesture_kind_of(input_event->type);
+                switch (input_event->type) {
+                case input_event_type::gesture_swipe_begin:
+                case input_event_type::gesture_pinch_begin:
+                case input_event_type::gesture_hold_begin:
+                    static_cast<void>(client->display.send_gesture_begin(
+                        kind, state.gesture_serial++, input_event->time_ms, surface,
+                        input_event->fingers));
+                    break;
+                case input_event_type::gesture_swipe_update:
+                case input_event_type::gesture_pinch_update:
+                    static_cast<void>(client->display.send_gesture_update(
+                        kind, input_event->time_ms, input_event->dx, input_event->dy,
+                        input_event->scale, input_event->rotation));
+                    break;
+                default:
+                    static_cast<void>(client->display.send_gesture_end(kind, state.gesture_serial++,
+                                                                       input_event->time_ms,
+                                                                       input_event->cancelled));
+                    break;
+                }
+                static_cast<void>(client->connection.flush());
             }
         } else if (input_event->type == input::input_event_type::touch_up &&
                    input_event->touch_slot < state.touch_focus.size()) {

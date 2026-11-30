@@ -53,6 +53,22 @@ auto map_event_type(libinput_event_type type) -> pwm::platform::input::input_eve
         return input_event_type::touch_up;
     case LIBINPUT_EVENT_TOUCH_MOTION:
         return input_event_type::touch_motion;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
+        return input_event_type::gesture_swipe_begin;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE:
+        return input_event_type::gesture_swipe_update;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_END:
+        return input_event_type::gesture_swipe_end;
+    case LIBINPUT_EVENT_GESTURE_PINCH_BEGIN:
+        return input_event_type::gesture_pinch_begin;
+    case LIBINPUT_EVENT_GESTURE_PINCH_UPDATE:
+        return input_event_type::gesture_pinch_update;
+    case LIBINPUT_EVENT_GESTURE_PINCH_END:
+        return input_event_type::gesture_pinch_end;
+    case LIBINPUT_EVENT_GESTURE_HOLD_BEGIN:
+        return input_event_type::gesture_hold_begin;
+    case LIBINPUT_EVENT_GESTURE_HOLD_END:
+        return input_event_type::gesture_hold_end;
     default:
         return input_event_type::other;
     }
@@ -96,6 +112,25 @@ auto read_touch_event(libinput_event* event, pwm::platform::input::input_event& 
     result.y = libinput_event_touch_get_y(touch);
 }
 
+auto read_gesture_event(libinput_event* event, pwm::platform::input::input_event& result) -> void {
+    using pwm::platform::input::input_event_type;
+    auto* gesture = libinput_event_get_gesture_event(event);
+    result.time_ms = libinput_event_gesture_get_time(gesture);
+    result.fingers = static_cast<pwm::u32>(libinput_event_gesture_get_finger_count(gesture));
+    result.cancelled = libinput_event_gesture_get_cancelled(gesture);
+    const auto type = libinput_event_get_type(event);
+    if (type == LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE ||
+        type == LIBINPUT_EVENT_GESTURE_PINCH_UPDATE) {
+        result.dx = libinput_event_gesture_get_dx(gesture);
+        result.dy = libinput_event_gesture_get_dy(gesture);
+    }
+    if (type == LIBINPUT_EVENT_GESTURE_PINCH_UPDATE) {
+        result.scale = libinput_event_gesture_get_scale(gesture);
+        result.rotation = libinput_event_gesture_get_angle_delta(gesture);
+    }
+    static_cast<void>(result);
+}
+
 auto read_event(libinput_event* event) -> pwm::platform::input::input_event {
     using pwm::platform::input::input_event;
     using pwm::platform::input::input_event_type;
@@ -116,6 +151,16 @@ auto read_event(libinput_event* event) -> pwm::platform::input::input_event {
     case input_event_type::touch_up:
     case input_event_type::touch_motion:
         read_touch_event(event, result);
+        break;
+    case input_event_type::gesture_swipe_begin:
+    case input_event_type::gesture_swipe_update:
+    case input_event_type::gesture_swipe_end:
+    case input_event_type::gesture_pinch_begin:
+    case input_event_type::gesture_pinch_update:
+    case input_event_type::gesture_pinch_end:
+    case input_event_type::gesture_hold_begin:
+    case input_event_type::gesture_hold_end:
+        read_gesture_event(event, result);
         break;
     default:
         break;

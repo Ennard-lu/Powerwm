@@ -19,6 +19,14 @@ enum class input_event_type : u8 {
     touch_down,
     touch_up,
     touch_motion,
+    gesture_swipe_begin,
+    gesture_swipe_update,
+    gesture_swipe_end,
+    gesture_pinch_begin,
+    gesture_pinch_update,
+    gesture_pinch_end,
+    gesture_hold_begin,
+    gesture_hold_end,
 };
 
 struct input_event {
@@ -34,6 +42,10 @@ struct input_event {
     u32 touch_slot = 0;
     f64 x = 0.0;
     f64 y = 0.0;
+    u32 fingers = 0;
+    bool cancelled = false;
+    f64 scale = 1.0;
+    f64 rotation = 0.0;
 };
 
 struct device_access {
