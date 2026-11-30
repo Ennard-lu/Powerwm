@@ -52,6 +52,7 @@ struct session_lock_event {
 using session_lock_callback = auto (*)(void* context, const session_lock_event& event) -> void;
 using capture_pixels_callback = auto (*)(void* context, object_id buffer, u32 width, u32 height)
     -> bool;
+using activation_callback = auto (*)(void* context, object_id surface) -> void;
 
 using text_input_activation_callback = auto (*)(void* context, object_id surface) -> void;
 using text_input_state_callback = auto (*)(void* context, std::string_view text, i32 cursor,
@@ -431,6 +432,7 @@ struct locked_pointer_object {
     core_protocol* core = nullptr;
     object_id id = 0;
     object_id surface = 0;
+    object_id region = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_cursor_position_hint(f64 x, f64 y) -> result<void>;
@@ -441,6 +443,7 @@ struct confined_pointer_object {
     core_protocol* core = nullptr;
     object_id id = 0;
     object_id surface = 0;
+    object_id region = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_region(object_id region) -> result<void>;
@@ -671,9 +674,15 @@ struct color_params_creator_object {
     u32 tf_named = 0;
     u32 tf_power_value = 0;
     u32 primaries_named = 0;
+    std::array<i32, 8> primaries{};
+    std::array<i32, 8> mastering_primaries{};
     u32 min_luminance = 0;
     u32 max_luminance = 0;
     u32 reference_luminance = 0;
+    u32 mastering_min_luminance = 0;
+    u32 mastering_max_luminance = 0;
+    u32 max_cll = 0;
+    u32 max_fall = 0;
 
     [[nodiscard]] auto request_set_tf_named(u32 value) -> result<void>;
     [[nodiscard]] auto request_set_tf_power(u32 value) -> result<void>;
@@ -1250,6 +1259,7 @@ struct workspace_object {
     object_id manager = 0;
     object_id group = 0;
     std::string name;
+    object_id output = 0;
     bool active = false;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
@@ -1655,6 +1665,8 @@ class core_protocol {
     [[nodiscard]] auto notify_surface(surface_object& surface) -> result<void>;
     [[nodiscard]] auto cursor_hotspot(object_id surface, i32& x, i32& y) const noexcept -> bool;
     [[nodiscard]] auto pointer_constraint(object_id surface) const -> std::optional<bool>;
+
+    [[nodiscard]] auto pointer_region(object_id surface) const -> std::optional<object_id>;
     auto set_text_input_focus(object_id surface) -> void;
     [[nodiscard]] auto activate_input_methods(object_id surface) -> result<void>;
 
@@ -1730,6 +1742,8 @@ class core_protocol {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    [[nodiscard]] auto workspace_output(object_id workspace) const -> std::optional<object_id>;
+
     auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
 
     auto set_bell_callback(bell_callback callback, void* context) noexcept -> void;
@@ -1786,6 +1800,8 @@ class core_protocol {
 
     auto set_capture_pixels_callback(capture_pixels_callback callback, void* context) noexcept
         -> void;
+
+    auto set_activation_callback(activation_callback callback, void* context) noexcept -> void;
 
     [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,
                                                        i32 anchor, u32 hint, u32 purpose)
@@ -2186,6 +2202,8 @@ class core_protocol {
     text_input_state_callback text_input_state_callback_ = nullptr;
     capture_pixels_callback capture_pixels_callback_ = nullptr;
     void* capture_pixels_context_ = nullptr;
+    activation_callback activation_callback_ = nullptr;
+    void* activation_context_ = nullptr;
     void* text_input_state_context_ = nullptr;
     void* text_input_activation_context_ = nullptr;
     input_method_text_callback input_method_commit_callback_ = nullptr;

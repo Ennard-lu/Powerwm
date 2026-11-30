@@ -7,6 +7,7 @@
 #include <base/types.hpp>
 #include <wayland/wire.hpp>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,6 +32,8 @@ struct xdg_positioner_object {
     i32 offset_y = 0;
     i32 parent_width = 0;
     i32 parent_height = 0;
+    bool reactive = false;
+    u32 parent_configure_serial = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_size(i32 width, i32 height) -> result<void>;
@@ -53,6 +56,10 @@ struct xdg_toplevel_object {
     bool maximized = false;
     bool fullscreen = false;
     bool minimized = false;
+    i32 min_width = 0;
+    i32 min_height = 0;
+    i32 max_width = 0;
+    i32 max_height = 0;
 
     [[nodiscard]] auto request_destroy() -> result<void>;
     [[nodiscard]] auto request_set_parent(object_id parent) -> result<void>;
@@ -172,6 +179,9 @@ class xdg_shell_protocol {
         -> std::optional<base::recti>;
 
     [[nodiscard]] auto toplevel_minimized(object_id surface) const noexcept -> bool;
+
+    [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
+        -> std::optional<std::array<i32, 4>>;
 
     auto set_interaction_callback(toplevel_interaction_callback callback, void* context) noexcept
         -> void;

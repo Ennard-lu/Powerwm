@@ -256,6 +256,12 @@ auto on_toplevel_interaction(void* context, const wayland::toplevel_interaction_
     };
 }
 
+auto on_activation(void* context, wayland::object_id surface) -> void {
+    auto& session = *static_cast<client_session*>(context);
+    static_cast<void>(session.display.send_keyboard_enter(surface));
+    static_cast<void>(session.connection.flush());
+}
+
 auto on_session_lock(void* context, const wayland::session_lock_event& event) -> void {
     auto& session = *static_cast<client_session*>(context);
     auto& state = *session.compositor;
@@ -848,6 +854,7 @@ auto accept_client(compositor_state& state) -> void {
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
     session->display.set_toplevel_interaction_callback(on_toplevel_interaction, session.get());
     session->display.set_session_lock_callback(on_session_lock, session.get());
+    session->display.set_activation_callback(on_activation, session.get());
     session->display.set_capture_pixels_callback(on_capture_pixels, session.get());
     session->display.set_pointer_warp_callback(on_pointer_warp, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());

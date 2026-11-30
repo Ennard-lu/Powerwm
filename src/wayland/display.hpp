@@ -288,6 +288,15 @@ class display_service {
 
     [[nodiscard]] auto workspace_active(object_id workspace) const -> std::optional<bool>;
 
+    [[nodiscard]] auto workspace_output(object_id workspace) const -> std::optional<object_id>;
+
+    [[nodiscard]] auto pointer_region(object_id surface) const -> std::optional<object_id>;
+
+    auto set_activation_callback(activation_callback callback, void* context) noexcept -> void;
+
+    [[nodiscard]] auto toplevel_size_limits(object_id toplevel) const
+        -> std::optional<std::array<i32, 4>>;
+
     auto set_pointer_warp_callback(pointer_warp_callback callback, void* context) noexcept -> void;
 
     auto set_bell_callback(bell_callback callback, void* context) noexcept -> void;

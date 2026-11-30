@@ -127,6 +127,7 @@ auto xdg_positioner_object::request_set_offset(i32 x, i32 y) -> result<void> {
 }
 
 auto xdg_positioner_object::request_set_reactive() -> result<void> {
+    reactive = true;
     return {};
 }
 
@@ -137,7 +138,7 @@ auto xdg_positioner_object::request_set_parent_size(i32 width, i32 height) -> re
 }
 
 auto xdg_positioner_object::request_set_parent_configure(u32 serial) -> result<void> {
-    static_cast<void>(serial);
+    parent_configure_serial = serial;
     return {};
 }
 
@@ -183,14 +184,14 @@ auto xdg_toplevel_object::request_resize(object_id seat, u32 serial, u32 edges) 
 }
 
 auto xdg_toplevel_object::request_set_max_size(i32 width, i32 height) -> result<void> {
-    static_cast<void>(width);
-    static_cast<void>(height);
+    max_width = width;
+    max_height = height;
     return {};
 }
 
 auto xdg_toplevel_object::request_set_min_size(i32 width, i32 height) -> result<void> {
-    static_cast<void>(width);
-    static_cast<void>(height);
+    min_width = width;
+    min_height = height;
     return {};
 }
 
@@ -497,6 +498,17 @@ auto xdg_shell_protocol::toplevel_bounds(object_id surface, u32 output_width,
                                    static_cast<i32>(output_height)};
             }
             return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+auto xdg_shell_protocol::toplevel_size_limits(object_id toplevel) const
+    -> std::optional<std::array<i32, 4>> {
+    for (const auto& entry : toplevels_) {
+        if (entry->id == toplevel) {
+            return std::array<i32, 4>{entry->min_width, entry->min_height, entry->max_width,
+                                      entry->max_height};
         }
     }
     return std::nullopt;

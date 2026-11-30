@@ -604,6 +604,14 @@ auto test_xdg_shell_transport() -> bool {
     static_cast<void>(requests.begin_message(6, 1));
     static_cast<void>(requests.write_new_id(8));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 7));
+    static_cast<void>(requests.write_i32(800));
+    static_cast<void>(requests.write_i32(600));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 8));
+    static_cast<void>(requests.write_i32(100));
+    static_cast<void>(requests.write_i32(80));
+    static_cast<void>(requests.end_message());
 
     auto sent = client.send(requests.bytes(), {});
     if (!sent || sent->bytes != requests.bytes().size()) {
@@ -614,7 +622,7 @@ auto test_xdg_shell_transport() -> bool {
         return false;
     }
     auto dispatched = server.dispatch_available();
-    if (!dispatched || *dispatched != 7) {
+    if (!dispatched || *dispatched != 9) {
         return false;
     }
     if (!server.flush()) {
@@ -669,6 +677,11 @@ auto test_xdg_shell_transport() -> bool {
         offset += header->size;
     }
     if (!saw_toplevel_configure || configure_serial == 0) {
+        return false;
+    }
+    const auto limits = display.toplevel_size_limits(8);
+    if (!limits || (*limits)[0] != 100 || (*limits)[1] != 80 || (*limits)[2] != 800 ||
+        (*limits)[3] != 600) {
         return false;
     }
 
@@ -2394,6 +2407,32 @@ auto probe_warp(void* context, const wayland::pointer_warp_event& event) -> void
     probe.serial = event.serial;
 }
 
+struct activation_probe {
+    object_id surface = 0;
+    u32 calls = 0;
+};
+
+auto probe_activation(void* context, object_id surface) -> void {
+    auto& probe = *static_cast<activation_probe*>(context);
+    probe.surface = surface;
+    ++probe.calls;
+}
+
+struct cursor_probe {
+    object_id surface = 0;
+    pwm::i32 hotspot_x = 0;
+    pwm::i32 hotspot_y = 0;
+    u32 calls = 0;
+};
+
+auto probe_cursor(void* context, const wayland::cursor_event& event) -> void {
+    auto& probe = *static_cast<cursor_probe*>(context);
+    probe.surface = event.surface;
+    probe.hotspot_x = event.hotspot_x;
+    probe.hotspot_y = event.hotspot_y;
+    ++probe.calls;
+}
+
 struct lock_probe {
     object_id surface = 0;
     bool locked = false;
@@ -3404,6 +3443,9 @@ auto test_desktop_protocols() -> bool {
     static_cast<void>(requests.write_object(0));
     static_cast<void>(requests.write_u32(2));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(12, 2));
+    static_cast<void>(requests.write_object(99));
+    static_cast<void>(requests.end_message());
     static_cast<void>(requests.begin_message(14, 0));
     static_cast<void>(requests.write_new_id(16));
     static_cast<void>(requests.write_object(0));
@@ -3499,6 +3541,9 @@ auto test_desktop_protocols() -> bool {
         return false;
     }
     if (lock.calls < 1 || !lock.locked || lock.surface != 8) {
+        return false;
+    }
+    if (display.pointer_region(8) != 99) {
         return false;
     }
     wayland::protocol_writer unlock;
@@ -3882,12 +3927,18 @@ auto test_workspace_and_drag() -> bool {
     static_cast<void>(second.end_message());
     static_cast<void>(second.begin_message(workspace_id, 2));
     static_cast<void>(second.end_message());
+    static_cast<void>(second.begin_message(workspace_id, 3));
+    static_cast<void>(second.write_object(20));
+    static_cast<void>(second.end_message());
     auto second_sent = client.send(second.bytes(), second.fds());
     if (!second_sent || !server.receive_available() || !server.dispatch_available() ||
         !server.flush()) {
         return false;
     }
     if (display.workspace_active(workspace_id) != false) {
+        return false;
+    }
+    if (display.workspace_output(workspace_id) != 20) {
         return false;
     }
 
@@ -5057,6 +5108,7 @@ auto test_live_events() -> bool {
     const u32 gestures_global = display.add_global("zwp_pointer_gestures_v1", 3);
     const u32 tablet_global = display.add_global("zwp_tablet_manager_v2", 1);
     const u32 idle_global = display.add_global("ext_idle_notifier_v1", 1);
+    const u32 activation_global = display.add_global("xdg_activation_v1", 1);
 
     wayland::protocol_writer requests;
     static_cast<void>(requests.begin_message(1, 1));
@@ -5075,6 +5127,7 @@ auto test_live_events() -> bool {
     bind_global(gestures_global, "zwp_pointer_gestures_v1", 3, 4);
     bind_global(tablet_global, "zwp_tablet_manager_v2", 1, 5);
     bind_global(idle_global, "ext_idle_notifier_v1", 1, 6);
+    bind_global(activation_global, "xdg_activation_v1", 1, 13);
     static_cast<void>(requests.begin_message(3, 0));
     static_cast<void>(requests.write_new_id(7));
     static_cast<void>(requests.end_message());
@@ -5099,7 +5152,15 @@ auto test_live_events() -> bool {
     static_cast<void>(requests.write_u32(50));
     static_cast<void>(requests.write_object(0));
     static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(13, 2));
+    static_cast<void>(requests.write_string("powerwm-token"));
+    static_cast<void>(requests.write_object(7));
+    static_cast<void>(requests.end_message());
 
+    activation_probe activation;
+    cursor_probe cursor;
+    display.set_activation_callback(probe_activation, &activation);
+    display.set_cursor_callback(probe_cursor, &cursor);
     auto sent = client.send(requests.bytes(), requests.fds());
     if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
         return false;
@@ -5143,6 +5204,24 @@ auto test_live_events() -> bool {
         offset += header->size;
     }
     if (tool == 0 || tablet == 0 || display.first_tablet_tool() != tool) {
+        return false;
+    }
+    wayland::protocol_writer cursor_request;
+    static_cast<void>(cursor_request.begin_message(tool, 0));
+    static_cast<void>(cursor_request.write_u32(1));
+    static_cast<void>(cursor_request.write_object(7));
+    static_cast<void>(cursor_request.write_i32(5));
+    static_cast<void>(cursor_request.write_i32(6));
+    static_cast<void>(cursor_request.end_message());
+    auto cursor_sent = client.send(cursor_request.bytes(), cursor_request.fds());
+    if (!cursor_sent || !server.receive_available() || !server.dispatch_available()) {
+        return false;
+    }
+    if (activation.calls != 1 || activation.surface != 7) {
+        return false;
+    }
+    if (cursor.calls != 1 || cursor.surface != 7 || cursor.hotspot_x != 5 ||
+        cursor.hotspot_y != 6) {
         return false;
     }
 

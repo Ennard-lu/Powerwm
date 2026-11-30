@@ -725,6 +725,24 @@ auto display_service::workspace_active(object_id workspace) const -> std::option
     return core_.workspace_active(workspace);
 }
 
+auto display_service::workspace_output(object_id workspace) const -> std::optional<object_id> {
+    return core_.workspace_output(workspace);
+}
+
+auto display_service::pointer_region(object_id surface) const -> std::optional<object_id> {
+    return core_.pointer_region(surface);
+}
+
+auto display_service::set_activation_callback(activation_callback callback, void* context) noexcept
+    -> void {
+    core_.set_activation_callback(callback, context);
+}
+
+auto display_service::toplevel_size_limits(object_id toplevel) const
+    -> std::optional<std::array<i32, 4>> {
+    return xdg_.toplevel_size_limits(toplevel);
+}
+
 auto display_service::set_pointer_warp_callback(pointer_warp_callback callback,
                                                 void* context) noexcept -> void {
     core_.set_pointer_warp_callback(callback, context);

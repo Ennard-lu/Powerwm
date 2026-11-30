@@ -945,14 +945,7 @@ auto color_params_creator_object::request_set_primaries_named(u32 value) -> resu
 auto color_params_creator_object::request_set_primaries(i32 x1, i32 y1, i32 x2, i32 y2, i32 x3,
                                                         i32 y3, i32 white_x, i32 white_y)
     -> result<void> {
-    static_cast<void>(x1);
-    static_cast<void>(y1);
-    static_cast<void>(x2);
-    static_cast<void>(y2);
-    static_cast<void>(x3);
-    static_cast<void>(y3);
-    static_cast<void>(white_x);
-    static_cast<void>(white_y);
+    primaries = {x1, y1, x2, y2, x3, y3, white_x, white_y};
     return {};
 }
 
@@ -981,18 +974,18 @@ auto color_params_creator_object::request_set_mastering_display_primaries(i32 x1
 
 auto color_params_creator_object::request_set_mastering_luminance(u32 min, u32 max)
     -> result<void> {
-    static_cast<void>(min);
-    static_cast<void>(max);
+    mastering_min_luminance = min;
+    mastering_max_luminance = max;
     return {};
 }
 
 auto color_params_creator_object::request_set_max_cll(u32 value) -> result<void> {
-    static_cast<void>(value);
+    max_cll = value;
     return {};
 }
 
 auto color_params_creator_object::request_set_max_fall(u32 value) -> result<void> {
-    static_cast<void>(value);
+    max_fall = value;
     return {};
 }
 
@@ -2038,7 +2031,7 @@ auto workspace_object::request_deactivate() -> result<void> {
 }
 
 auto workspace_object::request_assign(object_id output) -> result<void> {
-    static_cast<void>(output);
+    this->output = output;
     return {};
 }
 
@@ -2425,9 +2418,7 @@ auto tablet_tool_object::request_destroy() -> result<void> {
 auto tablet_tool_object::request_set_cursor(u32 serial, object_id surface, i32 hotspot_x,
                                             i32 hotspot_y) -> result<void> {
     static_cast<void>(serial);
-    static_cast<void>(surface);
-    static_cast<void>(hotspot_x);
-    static_cast<void>(hotspot_y);
+    core->service().notify_cursor(surface, hotspot_x, hotspot_y);
     return {};
 }
 
@@ -3056,8 +3047,8 @@ auto locked_pointer_object::request_set_cursor_position_hint(f64 x, f64 y) -> re
     return {};
 }
 
-auto locked_pointer_object::request_set_region(object_id region) -> result<void> {
-    static_cast<void>(region);
+auto locked_pointer_object::request_set_region(object_id value) -> result<void> {
+    region = value;
     return {};
 }
 
@@ -3075,8 +3066,8 @@ auto confined_pointer_object::request_destroy() -> result<void> {
     return core->service().destroy_object(id);
 }
 
-auto confined_pointer_object::request_set_region(object_id region) -> result<void> {
-    static_cast<void>(region);
+auto confined_pointer_object::request_set_region(object_id value) -> result<void> {
+    region = value;
     return {};
 }
 
@@ -3333,7 +3324,9 @@ auto activation_object::request_get_activation_token(object_id token) -> result<
 auto activation_object::request_activate(std::string_view token, object_id surface)
     -> result<void> {
     static_cast<void>(token);
-    static_cast<void>(surface);
+    if (core->activation_callback_ != nullptr) {
+        core->activation_callback_(core->activation_context_, surface);
+    }
     return {};
 }
 
@@ -5158,6 +5151,12 @@ auto core_protocol::set_input_method_key_callbacks(input_method_key_callback key
     input_method_text_context_ = context;
 }
 
+auto core_protocol::set_activation_callback(activation_callback callback, void* context) noexcept
+    -> void {
+    activation_callback_ = callback;
+    activation_context_ = context;
+}
+
 auto core_protocol::set_text_input_state_callback(text_input_state_callback callback,
                                                   void* context) noexcept -> void {
     text_input_state_callback_ = callback;
@@ -5581,6 +5580,29 @@ auto core_protocol::toplevel_drag_attachment(object_id drag, object_id surface) 
             if (attachment.surface == surface) {
                 return std::pair{attachment.x, attachment.y};
             }
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::workspace_output(object_id workspace) const -> std::optional<object_id> {
+    for (const auto& entry : workspaces_) {
+        if (entry->id == workspace && entry->output != 0) {
+            return entry->output;
+        }
+    }
+    return std::nullopt;
+}
+
+auto core_protocol::pointer_region(object_id surface) const -> std::optional<object_id> {
+    for (const auto& entry : locked_pointers_) {
+        if (entry->surface == surface) {
+            return entry->region;
+        }
+    }
+    for (const auto& entry : confined_pointers_) {
+        if (entry->surface == surface) {
+            return entry->region;
         }
     }
     return std::nullopt;
