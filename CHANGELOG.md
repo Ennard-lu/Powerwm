@@ -146,6 +146,9 @@ pre-1.0 `0.x.y` convention.
   with compositor-generated key press events.
 - Pointer cursors: `wl_pointer.set_cursor` surfaces are uploaded as a dedicated top-most
   scene texture, positioned by hotspot and pointer motion, and hidden on null cursors.
+- Output capture sources now read back the compositor's last presented dma-buf frame
+  through a capture callback and copy it into the client buffer; the gradient remains
+  only as a fallback when no output frame or writable buffer is available.
 - Image-copy capture now copies real pixels: shm pools map writable when possible,
   frames resolve their capture source to the toplevel's committed buffer, and the
   pixels are scaled into the attached client buffer before `ready`. Output sources

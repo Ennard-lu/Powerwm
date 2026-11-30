@@ -688,6 +688,10 @@ auto display_service::buffer_pixels_writable(object_id id) -> result<std::span<s
     return core_.buffer_pixels_writable(id);
 }
 
+auto display_service::buffer_stride(object_id id) const noexcept -> u32 {
+    return core_.buffer_stride(id);
+}
+
 auto display_service::cursor_shape(object_id device) const -> std::optional<u32> {
     return core_.cursor_shape(device);
 }
@@ -838,6 +842,11 @@ auto display_service::activate_input_methods(object_id surface) -> result<void> 
 auto display_service::set_text_input_state_callback(text_input_state_callback callback,
                                                     void* context) noexcept -> void {
     core_.set_text_input_state_callback(callback, context);
+}
+
+auto display_service::set_capture_pixels_callback(capture_pixels_callback callback,
+                                                  void* context) noexcept -> void {
+    core_.set_capture_pixels_callback(callback, context);
 }
 
 auto display_service::send_input_method_context_state(std::string_view text, i32 cursor, i32 anchor,

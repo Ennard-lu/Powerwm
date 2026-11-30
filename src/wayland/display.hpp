@@ -269,6 +269,8 @@ class display_service {
 
     [[nodiscard]] auto buffer_pixels_writable(object_id id) -> result<std::span<std::byte>>;
 
+    [[nodiscard]] auto buffer_stride(object_id id) const noexcept -> u32;
+
     [[nodiscard]] auto cursor_shape(object_id device) const -> std::optional<u32>;
 
     [[nodiscard]] auto tearing_hint(object_id control) const -> std::optional<u32>;
@@ -338,6 +340,9 @@ class display_service {
                                             void* context) noexcept -> void;
 
     auto set_text_input_state_callback(text_input_state_callback callback, void* context) noexcept
+        -> void;
+
+    auto set_capture_pixels_callback(capture_pixels_callback callback, void* context) noexcept
         -> void;
 
     [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,

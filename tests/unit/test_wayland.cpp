@@ -5461,6 +5461,146 @@ auto test_image_capture_pixels() -> bool {
     return true;
 }
 
+struct capture_probe {
+    wayland::display_service* display = nullptr;
+    bool called = false;
+};
+
+auto probe_capture_pixels(void* context, object_id buffer, u32 width, u32 height) -> bool {
+    auto& probe = *static_cast<capture_probe*>(context);
+    probe.called = true;
+    auto pixels = probe.display->buffer_pixels_writable(buffer);
+    if (!pixels) {
+        return false;
+    }
+    const pwm::usize stride = probe.display->buffer_stride(buffer);
+    if (stride == 0) {
+        return false;
+    }
+    for (pwm::usize y = 0; y < height; ++y) {
+        for (pwm::usize x = 0; x < width; ++x) {
+            const pwm::usize index = y * stride + x * 4;
+            if (index + 4 > pixels->size()) {
+                return false;
+            }
+            (*pixels)[index] = std::byte{0x11};
+            (*pixels)[index + 1] = std::byte{0x22};
+            (*pixels)[index + 2] = std::byte{0x33};
+            (*pixels)[index + 3] = std::byte{0x44};
+        }
+    }
+    return true;
+}
+
+auto test_output_capture_callback() -> bool {
+    namespace transport = pwm::platform::wayland;
+    const auto path =
+        (std::filesystem::temp_directory_path() / "powerwm-wayland-output-capture.sock").string();
+    auto listener_result = transport::listener::create(path);
+    if (!listener_result) {
+        return false;
+    }
+    auto listener = std::move(*listener_result);
+    auto client_result = transport::connect_stream(path);
+    if (!client_result) {
+        return false;
+    }
+    auto client = std::move(*client_result);
+    auto server_result = listener.accept();
+    if (!server_result) {
+        return false;
+    }
+    wayland::connection server{std::move(*server_result)};
+    wayland::display_service display{server};
+    if (!display.start()) {
+        return false;
+    }
+    const u32 shm_global = display.add_global("wl_shm", 1);
+    const u32 source_global = display.add_global("ext_output_image_capture_source_manager_v1", 1);
+    const u32 capture_global = display.add_global("ext_image_copy_capture_manager_v1", 1);
+
+    capture_probe probe{&display};
+    display.set_capture_pixels_callback(probe_capture_pixels, &probe);
+
+    auto target_file = transport::create_anonymous_file("powerwm-output-capture", 16);
+    if (!target_file) {
+        return false;
+    }
+
+    wayland::protocol_writer requests;
+    static_cast<void>(requests.begin_message(1, 1));
+    static_cast<void>(requests.write_new_id(2));
+    static_cast<void>(requests.end_message());
+    const auto bind_global = [&requests](u32 global, std::string_view interface, u32 version,
+                                         u32 id) {
+        static_cast<void>(requests.begin_message(2, 0));
+        static_cast<void>(requests.write_u32(global));
+        static_cast<void>(requests.write_string(interface));
+        static_cast<void>(requests.write_u32(version));
+        static_cast<void>(requests.write_new_id(id));
+        static_cast<void>(requests.end_message());
+    };
+    bind_global(shm_global, "wl_shm", 1, 3);
+    bind_global(source_global, "ext_output_image_capture_source_manager_v1", 1, 4);
+    bind_global(capture_global, "ext_image_copy_capture_manager_v1", 1, 5);
+    static_cast<void>(requests.begin_message(4, 0));
+    static_cast<void>(requests.write_new_id(6));
+    static_cast<void>(requests.write_object(11));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(5, 0));
+    static_cast<void>(requests.write_new_id(7));
+    static_cast<void>(requests.write_object(6));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(7, 0));
+    static_cast<void>(requests.write_new_id(8));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(3, 0));
+    static_cast<void>(requests.write_new_id(9));
+    static_cast<void>(requests.write_fd(target_file->fd()));
+    static_cast<void>(requests.write_i32(16));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(9, 0));
+    static_cast<void>(requests.write_new_id(10));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(2));
+    static_cast<void>(requests.write_i32(2));
+    static_cast<void>(requests.write_i32(8));
+    static_cast<void>(requests.write_u32(0));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 1));
+    static_cast<void>(requests.write_object(10));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 2));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(0));
+    static_cast<void>(requests.write_i32(2));
+    static_cast<void>(requests.write_i32(2));
+    static_cast<void>(requests.end_message());
+    static_cast<void>(requests.begin_message(8, 3));
+    static_cast<void>(requests.end_message());
+
+    auto sent = client.send(requests.bytes(), requests.fds());
+    if (!sent || !server.receive_available() || !server.dispatch_available() || !server.flush()) {
+        return false;
+    }
+    if (!probe.called) {
+        return false;
+    }
+    const auto captured = display.buffer_pixels(10);
+    if (!captured || captured->size() != 16) {
+        return false;
+    }
+    for (pwm::usize index = 0; index < captured->size(); index += 4) {
+        if ((*captured)[index] != std::byte{0x11} || (*captured)[index + 1] != std::byte{0x22} ||
+            (*captured)[index + 2] != std::byte{0x33} ||
+            (*captured)[index + 3] != std::byte{0x44}) {
+            return false;
+        }
+    }
+    return true;
+}
+
 auto test_input_panel_surface() -> bool {
     namespace transport = pwm::platform::wayland;
     const auto path =
@@ -5750,6 +5890,10 @@ int main() {
     }
     if (!test_image_capture_pixels()) {
         std::println(stderr, "image capture pixel test failed");
+        return EXIT_FAILURE;
+    }
+    if (!test_output_capture_callback()) {
+        std::println(stderr, "output capture callback test failed");
         return EXIT_FAILURE;
     }
     if (!test_input_panel_surface()) {

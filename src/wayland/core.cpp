@@ -1165,6 +1165,23 @@ auto capture_frame_object::request_capture() -> result<void> {
                         }
                     }
                 }
+                bool filled = false;
+                object_id output_source = 0;
+                for (const auto& session : core->capture_sessions_) {
+                    if (session->id != this->session) {
+                        continue;
+                    }
+                    for (const auto& source : core->capture_sources_) {
+                        if (source->id == session->source && source->output != 0) {
+                            output_source = source->output;
+                        }
+                    }
+                }
+                if (output_source != 0 && core->capture_pixels_callback_ != nullptr) {
+                    filled = core->capture_pixels_callback_(core->capture_pixels_context_, buffer,
+                                                            static_cast<u32>(destination->width),
+                                                            static_cast<u32>(destination->height));
+                }
                 const buffer_object* origin = nullptr;
                 if (source_surface != 0) {
                     if (auto* surface = core->surface(source_surface); surface != nullptr) {
@@ -1177,7 +1194,7 @@ auto capture_frame_object::request_capture() -> result<void> {
                         : result<std::span<const std::byte>>{std::span<const std::byte>{}};
                 const i32 width = destination->width;
                 const i32 height = destination->height;
-                for (i32 y = 0; y < height; ++y) {
+                for (i32 y = 0; y < height && !filled; ++y) {
                     for (i32 x = 0; x < width; ++x) {
                         const usize target_index =
                             (static_cast<usize>(y) * static_cast<usize>(destination->stride) +
@@ -2709,6 +2726,12 @@ auto text_input_manager_object::request_get_text_input(object_id text_input, obj
 
 auto core_protocol::input_method_count() const noexcept -> usize {
     return input_methods_.size();
+}
+
+auto core_protocol::set_capture_pixels_callback(capture_pixels_callback callback,
+                                                void* context) noexcept -> void {
+    capture_pixels_callback_ = callback;
+    capture_pixels_context_ = context;
 }
 
 auto core_protocol::send_input_method_context_state(std::string_view text, i32 cursor, i32 anchor,
@@ -5905,6 +5928,15 @@ auto core_protocol::create_buffer(object_id id, object_id pool, i32 offset, i32 
     }
     return add_object<buffer_object, generated::wl_buffer>(service_->connection_ref().objects(), id,
                                                            *object);
+}
+
+auto core_protocol::buffer_stride(object_id id) const noexcept -> u32 {
+    for (const auto& entry : buffers_) {
+        if (entry->id == id && entry->stride > 0) {
+            return static_cast<u32>(entry->stride);
+        }
+    }
+    return 0;
 }
 
 auto core_protocol::buffer_pixels_writable(object_id id) noexcept -> result<std::span<std::byte>> {

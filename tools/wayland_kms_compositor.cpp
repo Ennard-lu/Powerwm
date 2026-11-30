@@ -308,6 +308,9 @@ auto on_cursor(void* context, const wayland::cursor_event& event) -> void {
     session.compositor->scene->hide_surface(cursor_key);
 }
 
+auto on_capture_pixels(void* context, wayland::object_id buffer, pwm::u32 width, pwm::u32 height)
+    -> bool;
+
 auto on_client_commit(void* context, const wayland::surface_commit_event& commit) -> void {
     auto& session = *static_cast<client_session*>(context);
     pwm::i32 hotspot_x = 0;
@@ -845,6 +848,7 @@ auto accept_client(compositor_state& state) -> void {
     session->display.set_presentation_feedback_callback(on_presentation_feedback, session.get());
     session->display.set_toplevel_interaction_callback(on_toplevel_interaction, session.get());
     session->display.set_session_lock_callback(on_session_lock, session.get());
+    session->display.set_capture_pixels_callback(on_capture_pixels, session.get());
     session->display.set_pointer_warp_callback(on_pointer_warp, session.get());
     session->display.set_cursor_callback(on_cursor, session.get());
     session->display.set_subsurface_position_callback(on_subsurface_position, session.get());
@@ -951,6 +955,60 @@ auto dump_region(compositor_state& state, const output_runtime& runtime, const s
     sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
     static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
     std::println("screenshot written to {}", path);
+}
+
+auto on_capture_pixels(void* context, wayland::object_id buffer, pwm::u32 width, pwm::u32 height)
+    -> bool {
+    auto& session = *static_cast<client_session*>(context);
+    auto& state = *session.compositor;
+    if (state.output_runtimes.empty()) {
+        return false;
+    }
+    const auto& runtime = *state.output_runtimes.front();
+    const vk::dma_buf_image& image = runtime.images[runtime.last_presented].value();
+    auto destination = session.display.buffer_pixels_writable(buffer);
+    if (!destination || destination->empty()) {
+        return false;
+    }
+    const pwm::u32 stride = session.display.buffer_stride(buffer);
+    if (stride == 0) {
+        return false;
+    }
+    const pwm::usize size = static_cast<pwm::usize>(image.pitch_bytes()) * image.height_px();
+    dma_buf_sync sync{};
+    sync.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+    static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
+    void* mapping = ::mmap(nullptr, size, PROT_READ, MAP_SHARED, image.fd(), 0);
+    if (mapping == MAP_FAILED) {
+        return false;
+    }
+    const auto* bytes = static_cast<const pwm::u8*>(mapping);
+    const bool rgba = image.pixel_format() == vk::dma_buf_pixel_format::rgba8888;
+    for (pwm::u32 y = 0; y < height; ++y) {
+        const pwm::u32 source_y = height == 0 ? 0 : y * image.height_px() / height;
+        for (pwm::u32 x = 0; x < width; ++x) {
+            const pwm::u32 source_x = width == 0 ? 0 : x * image.width_px() / width;
+            const pwm::usize source_index =
+                static_cast<pwm::usize>(source_y) * image.pitch_bytes() +
+                static_cast<pwm::usize>(source_x) * 4U;
+            const pwm::usize target_index =
+                static_cast<pwm::usize>(y) * stride + static_cast<pwm::usize>(x) * 4U;
+            if (source_index + 4U > size || target_index + 4U > destination->size()) {
+                continue;
+            }
+            (*destination)[target_index] = static_cast<std::byte>(bytes[source_index]);
+            (*destination)[target_index + 1U] = static_cast<std::byte>(bytes[source_index + 1U]);
+            (*destination)[target_index + 2U] = static_cast<std::byte>(bytes[source_index + 2U]);
+            (*destination)[target_index + 3U] = std::byte{0xff};
+            if (!rgba) {
+                std::swap((*destination)[target_index], (*destination)[target_index + 2U]);
+            }
+        }
+    }
+    ::munmap(mapping, size);
+    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+    static_cast<void>(::ioctl(image.fd(), DMA_BUF_IOCTL_SYNC, &sync));
+    return true;
 }
 
 auto dump_frame(compositor_state& state) -> void {

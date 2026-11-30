@@ -50,6 +50,8 @@ struct session_lock_event {
 };
 
 using session_lock_callback = auto (*)(void* context, const session_lock_event& event) -> void;
+using capture_pixels_callback = auto (*)(void* context, object_id buffer, u32 width, u32 height)
+    -> bool;
 
 using text_input_activation_callback = auto (*)(void* context, object_id surface) -> void;
 using text_input_state_callback = auto (*)(void* context, std::string_view text, i32 cursor,
@@ -1711,6 +1713,8 @@ class core_protocol {
     [[nodiscard]] auto buffer_pixels_writable(object_id id) noexcept
         -> result<std::span<std::byte>>;
 
+    [[nodiscard]] auto buffer_stride(object_id id) const noexcept -> u32;
+
     [[nodiscard]] auto cursor_shape(object_id device) const -> std::optional<u32>;
 
     [[nodiscard]] auto tearing_hint(object_id control) const -> std::optional<u32>;
@@ -1778,6 +1782,9 @@ class core_protocol {
                                             void* context) noexcept -> void;
 
     auto set_text_input_state_callback(text_input_state_callback callback, void* context) noexcept
+        -> void;
+
+    auto set_capture_pixels_callback(capture_pixels_callback callback, void* context) noexcept
         -> void;
 
     [[nodiscard]] auto send_input_method_context_state(std::string_view text, i32 cursor,
@@ -2177,6 +2184,8 @@ class core_protocol {
     session_lock_callback session_lock_callback_ = nullptr;
     text_input_activation_callback text_input_activation_callback_ = nullptr;
     text_input_state_callback text_input_state_callback_ = nullptr;
+    capture_pixels_callback capture_pixels_callback_ = nullptr;
+    void* capture_pixels_context_ = nullptr;
     void* text_input_state_context_ = nullptr;
     void* text_input_activation_context_ = nullptr;
     input_method_text_callback input_method_commit_callback_ = nullptr;
