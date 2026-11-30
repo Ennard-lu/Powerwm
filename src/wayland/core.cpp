@@ -2505,6 +2505,11 @@ auto text_input_object::request_set_surrounding_text(std::string_view text, i32 
     surrounding_text = std::string{text};
     surrounding_cursor = cursor;
     surrounding_anchor = anchor;
+    for (const auto& method : core->input_methods_) {
+        if (method->context != 0) {
+            static_cast<void>(core->forward_text_input_state(method->context));
+        }
+    }
     return {};
 }
 
@@ -2516,6 +2521,11 @@ auto text_input_object::request_set_text_change_cause(u32 cause) -> result<void>
 auto text_input_object::request_set_content_type(u32 hint, u32 purpose) -> result<void> {
     content_hint = hint;
     content_type = purpose;
+    for (const auto& method : core->input_methods_) {
+        if (method->context != 0) {
+            static_cast<void>(core->forward_text_input_state(method->context));
+        }
+    }
     return {};
 }
 
@@ -2584,6 +2594,41 @@ auto core_protocol::input_method_count() const noexcept -> usize {
     return input_methods_.size();
 }
 
+auto core_protocol::forward_text_input_state(object_id context) -> result<void> {
+    for (const auto& input : text_inputs_) {
+        if (!input->enabled) {
+            continue;
+        }
+        generated::zwp_input_method_context_v1::event_surrounding_text surrounding{};
+        std::get<0>(surrounding.arguments) = std::string_view{input->surrounding_text};
+        std::get<1>(surrounding.arguments) = static_cast<u32>(input->surrounding_cursor);
+        std::get<2>(surrounding.arguments) = static_cast<u32>(input->surrounding_anchor);
+        protocol_writer surrounding_writer;
+        if (auto encoded = generated::zwp_input_method_context_v1::event_surrounding_text::encode(
+                surrounding_writer, context, surrounding);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(surrounding_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        generated::zwp_input_method_context_v1::event_content_type content{};
+        std::get<0>(content.arguments) = input->content_hint;
+        std::get<1>(content.arguments) = input->content_type;
+        protocol_writer content_writer;
+        if (auto encoded = generated::zwp_input_method_context_v1::event_content_type::encode(
+                content_writer, context, content);
+            !encoded) {
+            return std::unexpected(encoded.error());
+        }
+        if (auto queued = service_->queue_event(content_writer); !queued) {
+            return std::unexpected(queued.error());
+        }
+        return {};
+    }
+    return {};
+}
+
 auto core_protocol::activate_input_methods(object_id surface) -> result<void> {
     if (surface == 0) {
         for (const auto& method : input_methods_) {
@@ -2625,6 +2670,9 @@ auto core_protocol::activate_input_methods(object_id surface) -> result<void> {
         }
         if (auto queued = service_->queue_event(writer); !queued) {
             return std::unexpected(queued.error());
+        }
+        if (auto forwarded = forward_text_input_state(context); !forwarded) {
+            return forwarded;
         }
     }
     return {};

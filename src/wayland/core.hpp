@@ -1961,6 +1961,7 @@ class core_protocol {
     [[nodiscard]] auto send_workspace_events(workspace_manager_object& manager,
                                              workspace_object& workspace) -> result<void>;
     [[nodiscard]] auto create_color_description(object_id description) -> result<void>;
+    [[nodiscard]] auto forward_text_input_state(object_id context) -> result<void>;
 
     [[nodiscard]] auto broadcast_data_control_selection(data_control_device_object& device,
                                                         data_control_source_object* source,
