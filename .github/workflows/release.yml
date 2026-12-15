@@ -38,7 +38,7 @@ jobs:
             vulkan-validationlayers \
             mesa-vulkan-drivers
           rm -rf /var/lib/apt/lists/*
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
         run: cmake --preset release
       - name: Build
